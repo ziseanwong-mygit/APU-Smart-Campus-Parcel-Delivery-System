@@ -2,6 +2,9 @@
 // Purpose: minimal self-test framework (run the exe with --selftest; exit code 0 = all pass).
 #pragma once
 
+#define CHECK(cond) ::task1::recordCheck(static_cast<bool>(cond), #cond, __FILE__, __LINE__, nullptr)
+#define CHECK_MSG(cond, msg) ::task1::recordCheck(static_cast<bool>(cond), #cond, __FILE__, __LINE__, (msg))
+
 namespace task1 {
 
 // Records one check. Params: passed - result of the condition; expr - its text; file/line - location;
@@ -15,6 +18,3 @@ void beginSuite(const char* name);
 int runSelfTests();
 
 }  // namespace task1
-
-#define CHECK(cond) ::task1::recordCheck(static_cast<bool>(cond), #cond, __FILE__, __LINE__, nullptr)
-#define CHECK_MSG(cond, msg) ::task1::recordCheck(static_cast<bool>(cond), #cond, __FILE__, __LINE__, (msg))

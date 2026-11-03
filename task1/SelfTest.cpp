@@ -11,6 +11,7 @@
 #include "StatusRules.hpp"
 #include "StringUtil.hpp"
 #include "Validator.hpp"
+using namespace std;
 
 namespace task1 {
 
@@ -25,15 +26,15 @@ void recordCheck(bool passed, const char* expr, const char* file, int line, cons
         return;
     }
     ++g_failures;
-    std::cout << "FAIL " << file << ":" << line << " " << expr;
+    cout << "FAIL " << file << ":" << line << " " << expr;
     if (msg != nullptr) {
-        std::cout << " (" << msg << ")";
+        cout << " (" << msg << ")";
     }
-    std::cout << "\n";
+    cout << "\n";
 }
 
 void beginSuite(const char* name) {
-    std::cout << "--- " << name << " ---\n";
+    cout << "--- " << name << " ---\n";
 }
 
 namespace {
@@ -275,7 +276,7 @@ void testValidator() {
     CHECK(failsAsInvalid(validateRecipientName("J0hn")));
     CHECK(failsAsInvalid(validateRecipientName("Lim, Shu")));
     CHECK(failsAsInvalid(validateRecipientName("A")));
-    CHECK(failsAsInvalid(validateRecipientName(std::string(51, 'a'))));
+    CHECK(failsAsInvalid(validateRecipientName(string(51, 'a'))));
     CHECK(failsAsInvalid(validateRecipientName("Say \"hi\"")));
 
     // Company
@@ -285,7 +286,7 @@ void testValidator() {
     CHECK(failsAsMissing(validateCompany("")));
     CHECK(failsAsInvalid(validateCompany("D")));
     CHECK(failsAsInvalid(validateCompany("DH,L")));
-    CHECK(failsAsInvalid(validateCompany(std::string(31, 'a'))));
+    CHECK(failsAsInvalid(validateCompany(string(31, 'a'))));
 
     // Arrival
     CHECK(validateArrival("2025-01-04T10:00:00Z").ok);
@@ -298,8 +299,8 @@ void testValidator() {
     CHECK(validateRemarks("").ok);
     CHECK(validateRemarks("Box is dented").ok);
     CHECK(failsAsInvalid(validateRemarks("a,b")));
-    CHECK(failsAsInvalid(validateRemarks(std::string(81, 'a'))));
-    CHECK(validateRemarks(std::string(80, 'a')).ok);
+    CHECK(failsAsInvalid(validateRemarks(string(81, 'a'))));
+    CHECK(validateRemarks(string(80, 'a')).ok);
 }
 
 // ---------------------------------------------------------------- ParcelList
@@ -345,7 +346,7 @@ int runSelfTests() {
     testValidator();
     testParcelList();
 
-    std::cout << g_checks << " checks, " << g_failures << " failures\n";
+    cout << g_checks << " checks, " << g_failures << " failures\n";
     return g_failures == 0 ? 0 : 1;
 }
 
