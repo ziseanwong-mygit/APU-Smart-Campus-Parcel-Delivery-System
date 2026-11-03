@@ -73,9 +73,10 @@ Design considerations named in the brief: how data is stored, inserted, accessed
 
 ### Team workload matrix
 
-| TP No. | Name | Task | Explanation |
-|--------|------|------|-------------|
-| _TBD_ | _TBD_ | Task 1: Parcel Intake, Sorting and Processing | Implemented in this repository |
-| _TBD_ | _TBD_ | _TBD_ | |
-| _TBD_ | _TBD_ | _TBD_ | |
-| _TBD_ | _TBD_ | _TBD_ | |
+Name | Task
+|------|------
+| Wong Zi Sean | Task 1: Parcel Intake, Sorting and Processing | |
+| Lim Shu Ye | Task 2 – Parcel Service and Collection Management Module | |
+| Ong Zinn Hong | Task 3 – Collection Counter and Delivery Resource Management Module | |
+| Ooi Ker Min | Task 4 – Parcel Activity and Record Management Module | |
+| Ong Jyong Vey | Task 5 – Parcel Category Organization Module | |
