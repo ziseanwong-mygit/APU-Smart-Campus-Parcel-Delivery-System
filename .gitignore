@@ -1,0 +1,9 @@
+# Visual Studio / CMake build output
+.vs/
+out/
+build/
+CMakeSettings.json
+*.exe
+*.obj
+*.pdb
+*.ilk
