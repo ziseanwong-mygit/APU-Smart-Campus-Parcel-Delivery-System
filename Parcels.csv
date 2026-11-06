@@ -1,0 +1,11 @@
+ParcelID,RecipientID,RecipientName,CompanyID,DeliveryCompany,ParcelType,CategoryID,ArrivalDateTime,ParcelStatus,HandlingNotes
+P1001,REC001,Alicia Tan,COMP001,Campus Express,Standard Parcel,CAT001,2026-11-06 09:00,Pending,Normal parcel
+P1002,REC002,Daniel Lim,COMP002,Pos Laju,Fragile Parcel,CAT003,2026-11-06 09:15,Processing,Handle with care
+P1003,REC003,Mei Wong,COMP003,J&T Express,Document,CAT004,2026-11-06 10:00,Collected,Office document
+P1004,REC004,Jason Lee,COMP004,DHL eCommerce,Large Parcel,CAT002,2026-11-06 10:30,Cancelled,Use suitable counter
+P1005,REC005,Nur Izzah,COMP005,Ninja Van,Standard Parcel,CAT001,2026-11-06 11:00,Out for Delivery,Deliver to library
+P1006,REC006,Ryan Chong,COMP006,City-Link Express,Special-Handling Parcel,CAT005,2026-11-06 11:20,On Hold,Awaiting handling instruction
+P1007,REC007,Sofia Ng,COMP007,Flash Express,Document,CAT004,2026-11-06 12:00,Collected,Collected by recipient
+P1008,REC008,Adam Kumar,COMP008,GDEX,Fragile Parcel,CAT003,2026-11-06 13:10,Missing,Reported missing; investigation required
+P1009,REC009,Chloe Goh,COMP009,Best Express,Large Parcel,CAT002,2026-11-06 14:00,Returned,Returned to sender
+P1010,REC010,Ethan Tan,COMP010,ABX Express,Standard Parcel,CAT001,2026-11-06 14:30,Returned,Registration cancelled

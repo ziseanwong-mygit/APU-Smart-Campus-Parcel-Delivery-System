@@ -1,0 +1,12 @@
+ActivityID,ParcelID,RequestID,ResourceID,ActivityType,DateTime,StaffUserID,PreviousParcelStatus,NewParcelStatus,PreviousRequestStatus,NewRequestStatus,PreviousResourceStatus,NewResourceStatus,ReversalOfActivityID,Description,Reversible,Reversed
+ACT4001,P1001,,,Parcel Registration,2026-11-06 09:00:00,STF001,,Received,,,,,,Parcel registered at delivery centre,No,No
+ACT4002,P1001,REQ2001,RES001,Service Request Creation,2026-11-06 09:30:00,STF001,Received,Pending,,,,,,Recipient collection request created,Yes,No
+ACT4003,P1002,REQ2002,RES004,Status Change,2026-11-06 10:05:00,STF004,Pending,Processing,Pending,Processing,Available,Occupied,,Parcel sent for special handling,Yes,No
+ACT4004,P1003,REQ2003,RES003,Collection Confirmation,2026-11-06 10:25:00,STF002,Ready for Collection,Collected,Processing,Completed,Occupied,Available,,Parcel delivered and confirmed,No,No
+ACT4005,P1004,REQ2004,,Cancellation,2026-11-06 10:50:00,STF005,Pending,Cancelled,Pending,Cancelled,,,,Recipient cancelled the request,No,No
+ACT4006,P1005,REQ2005,RES005,Resource Assignment,2026-11-06 11:15:00,STF006,Pending,Out for Delivery,Pending,Processing,Available,Occupied,,Delivery personnel assigned,Yes,No
+ACT4007,P1006,REQ2006,RES008,Status Change,2026-11-06 11:35:00,STF008,Received,On Hold,Pending,Pending,Available,Occupied,,Parcel placed on hold for special handling,Yes,No
+ACT4008,P1007,REQ2007,RES009,Collection Confirmation,2026-11-06 12:15:00,STF009,Ready for Collection,Collected,Processing,Completed,Occupied,Available,,Recipient collected the parcel,No,No
+ACT4009,P1008,REQ2008,RES006,Status Change,2026-11-06 13:40:00,STF003,Processing,Missing,Pending,Processing,Occupied,Cancelled,,Parcel reported missing; investigation started,No,No
+ACT4010,P1009,REQ2009,RES010,Return,2026-11-06 14:15:00,STF002,Processing,Returned,Processing,Returned,Occupied,Available,,Parcel returned to sender,No,No
+ACT5000,P1010,,,Return,2026-11-07 00:32:55,STF001,Cancelled,Returned,,,,,,Dont want,No,No

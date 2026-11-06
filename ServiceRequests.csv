@@ -1,0 +1,11 @@
+RequestID,ParcelID,RecipientID,RecipientName,ServiceType,RequestDateTime,RequestStatus,RequestDetails,CreatedByStaffID
+REQ2001,P1001,REC001,Alicia Tan,Recipient Collection,2026-11-06 09:30,Pending,Collect at Counter C01,STF001
+REQ2002,P1002,REC002,Daniel Lim,Special Handling,2026-11-06 09:45,Processing,Fragile parcel inspection,STF004
+REQ2003,P1003,REC003,Mei Wong,Campus Delivery,2026-11-06 10:15,Completed,Deliver to Administration Office,STF002
+REQ2004,P1004,REC004,Jason Lee,Re-delivery,2026-11-06 10:45,Cancelled,Recipient requested cancellation,STF005
+REQ2005,P1005,REC005,Nur Izzah,Campus Delivery,2026-11-06 11:10,Processing,Deliver to library,STF006
+REQ2006,P1006,REC006,Ryan Chong,Special Handling,2026-11-06 11:30,Pending,Awaiting handling instructions,STF008
+REQ2007,P1007,REC007,Sofia Ng,Recipient Collection,2026-11-06 12:10,Completed,Collected at Counter C02,STF009
+REQ2008,P1008,REC008,Adam Kumar,Return to Sender,2026-11-06 13:30,Processing,Investigation and return review,STF003
+REQ2009,P1009,REC009,Chloe Goh,Return to Sender,2026-11-06 14:10,Returned,Return completed,STF001
+REQ2010,P1010,REC010,Ethan Tan,Recipient Collection,2026-11-06 14:40,Cancelled,Request cancelled with parcel,STF005
