@@ -1,9 +1,11 @@
-# Visual Studio / CMake build output
+# Visual Studio build output and per-user settings
 .vs/
-out/
-build/
-CMakeSettings.json
+x64/
+Debug/
+Release/
+*.vcxproj.user
 *.exe
 *.obj
 *.pdb
 *.ilk
+out/
