@@ -9,10 +9,6 @@ using namespace std;
 
 namespace task1 {
 
-namespace {
-constexpr int LINE_WIDTH = 60;   // width of printLine()
-}  // namespace
-
 bool readLine(const string& prompt, string& out) {
     cout << prompt;
     string line;
@@ -71,10 +67,6 @@ bool readValidated(const string& prompt, OpResult (*validator)(const string&),
 
 void printHeader(const string& title) {
     cout << "\n=== " << title << " ===\n";
-}
-
-void printLine() {
-    cout << string(LINE_WIDTH, '-') << "\n";
 }
 
 }  // namespace task1

@@ -26,6 +26,11 @@ const char* const STATUS_TOKEN[PARCEL_STATUS_COUNT] = {
     "RECEIVED", "PENDING", "PROCESSING", "READY_FOR_COLLECTION", "OUT_FOR_DELIVERY", "COLLECTED", "RETURNED", "MISSING", "CANCELLED", "ON_HOLD"
 };
 
+// Same order as ParcelType: Standard, Large, Fragile, Document, SpecialHandling.
+const char* const TYPE_CATEGORY_ID[PARCEL_TYPE_COUNT] = {
+    "CAT001", "CAT002", "CAT003", "CAT004", "CAT005"
+};
+
 const char* const ROUTE_DISPLAY[ROUTE_COUNT] = {
     "None", "Collection", "Delivery", "Special Handling", "Return to Sender", "Hold"
 };
@@ -33,14 +38,6 @@ const char* const ROUTE_DISPLAY[ROUTE_COUNT] = {
 const char* const ROUTE_TOKEN[ROUTE_COUNT] = {
     "NONE", "COLLECTION", "DELIVERY", "SPECIAL_HANDLING", "RETURN_TO_SENDER", "HOLD"
 };
-
-// Returns names[index] or "Unknown" when index is out of range (defensive; should not happen).
-string nameAt(const char* const* names, int count, int index) {
-    if (index < 0 || index >= count) {
-        return "Unknown";
-    }
-    return names[index];
-}
 
 // Finds the position of 'token' in the table, ignoring case and surrounding spaces.
 bool findToken(const char* const* tokens, int count, const string& token, int& index) {
@@ -56,25 +53,14 @@ bool findToken(const char* const* tokens, int count, const string& token, int& i
 
 }  // namespace
 
-string toDisplay(ParcelType t) { 
-    return nameAt(TYPE_DISPLAY, PARCEL_TYPE_COUNT, static_cast<int>(t)); 
-}
-string toDisplay(ParcelStatus s) { 
-    return nameAt(STATUS_DISPLAY, PARCEL_STATUS_COUNT, static_cast<int>(s)); 
-}
-string toDisplay(Route r) { 
-    return nameAt(ROUTE_DISPLAY, ROUTE_COUNT, static_cast<int>(r)); 
-}
+// The tables are indexed by the enum's integer value, so the enum can index them directly.
+string toDisplay(ParcelType t) { return TYPE_DISPLAY[static_cast<int>(t)]; }
+string toDisplay(ParcelStatus s) { return STATUS_DISPLAY[static_cast<int>(s)]; }
+string toDisplay(Route r) { return ROUTE_DISPLAY[static_cast<int>(r)]; }
 
-string toToken(ParcelType t) { 
-    return nameAt(TYPE_TOKEN, PARCEL_TYPE_COUNT, static_cast<int>(t)); 
-}
-string toToken(ParcelStatus s) { 
-    return nameAt(STATUS_TOKEN, PARCEL_STATUS_COUNT, static_cast<int>(s)); 
-}
-string toToken(Route r) { 
-    return nameAt(ROUTE_TOKEN, ROUTE_COUNT, static_cast<int>(r)); 
-}
+string toToken(ParcelType t) { return TYPE_TOKEN[static_cast<int>(t)]; }
+string toToken(ParcelStatus s) { return STATUS_TOKEN[static_cast<int>(s)]; }
+string toToken(Route r) { return ROUTE_TOKEN[static_cast<int>(r)]; }
 
 bool fromToken(const string& token, ParcelType& out) {
     int index = 0;
@@ -100,6 +86,37 @@ bool fromToken(const string& token, Route& out) {
         return false;
     }
     out = static_cast<Route>(index);
+    return true;
+}
+
+bool fromDisplay(const string& text, ParcelType& out) {
+    int index = 0;
+    if (!findToken(TYPE_DISPLAY, PARCEL_TYPE_COUNT, text, index)) {
+        return false;
+    }
+    out = static_cast<ParcelType>(index);
+    return true;
+}
+
+bool fromDisplay(const string& text, ParcelStatus& out) {
+    int index = 0;
+    if (!findToken(STATUS_DISPLAY, PARCEL_STATUS_COUNT, text, index)) {
+        return false;
+    }
+    out = static_cast<ParcelStatus>(index);
+    return true;
+}
+
+const char* categoryIdFor(ParcelType t) {
+    return TYPE_CATEGORY_ID[static_cast<int>(t)];
+}
+
+bool typeFromCategoryId(const string& categoryId, ParcelType& out) {
+    int index = 0;
+    if (!findToken(TYPE_CATEGORY_ID, PARCEL_TYPE_COUNT, categoryId, index)) {
+        return false;
+    }
+    out = static_cast<ParcelType>(index);
     return true;
 }
 

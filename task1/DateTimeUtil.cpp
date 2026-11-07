@@ -5,6 +5,8 @@
 #include <cctype>
 #include <cstdio>
 #include <ctime>
+
+#include "StringUtil.hpp"
 using namespace std;
 
 namespace task1 {
@@ -13,16 +15,9 @@ namespace {
 
 constexpr int MIN_YEAR = 2000;
 constexpr int MAX_YEAR = 2100;
-constexpr size_t ISO_LENGTH = 20;   // "YYYY-MM-DDThh:mm:ssZ"
-
-struct IsoParts {
-    int year;
-    int month;
-    int day;
-    int hour;
-    int minute;
-    int second;
-};
+constexpr size_t ISO_LENGTH = 20;           // "YYYY-MM-DDThh:mm:ssZ"
+constexpr size_t SHORT_INPUT_LENGTH = 16;   // "YYYY-MM-DD hh:mm"
+constexpr size_t LONG_INPUT_LENGTH = 19;    // "YYYY-MM-DD hh:mm:ss"
 
 bool isLeapYear(int year) {
     return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
@@ -48,28 +43,6 @@ bool readDigits(const string& s, size_t pos, size_t len, int& out) {
     return true;
 }
 
-// Checks the whole pattern and every range; fills 'p' when valid.
-bool parseIso(const string& s, IsoParts& p) {
-    if (s.size() != ISO_LENGTH) {
-        return false;
-    }
-    // Fixed separators: YYYY-MM-DDThh:mm:ssZ (capital T and Z only)
-    if (s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' || s[16] != ':' || s[19] != 'Z') {
-        return false;
-    }
-    if (!readDigits(s, 0, 4, p.year) || !readDigits(s, 5, 2, p.month) || !readDigits(s, 8, 2, p.day) ||
-        !readDigits(s, 11, 2, p.hour) || !readDigits(s, 14, 2, p.minute) || !readDigits(s, 17, 2, p.second)) {
-        return false;
-    }
-    if (p.year < MIN_YEAR || p.year > MAX_YEAR || p.month < 1 || p.month > 12) {
-        return false;
-    }
-    if (p.day < 1 || p.day > daysInMonth(p.year, p.month)) {
-        return false;
-    }
-    return p.hour < 24 && p.minute < 60 && p.second < 60;
-}
-
 // Thread-safe, portable UTC conversion: MSVC has gmtime_s, other compilers have gmtime_r.
 bool toUtcTm(time_t t, tm& out) {
 #ifdef _WIN32
@@ -77,22 +50,6 @@ bool toUtcTm(time_t t, tm& out) {
 #else
     return gmtime_r(&t, &out) != nullptr;
 #endif
-}
-
-// Days since 1970-01-01 for a calendar date (days-from-civil algorithm, H. Hinnant).
-// Idea: shift the year so it starts on 1 March (the leap day is then the LAST day of the year),
-// split into 400-year "eras" of exactly 146097 days, then count days inside the era.
-// Years here are always >= 2000, so no negative-year handling is needed.
-long daysFromCivil(int year, int month, int day) {
-    if (month <= 2) {
-        year -= 1;
-    }
-    const long era = year / 400;
-    const long yearOfEra = year - era * 400;                                   // 0..399
-    const long monthShifted = month > 2 ? month - 3 : month + 9;               // March = 0 ... Feb = 11
-    const long dayOfYear = (153 * monthShifted + 2) / 5 + day - 1;             // 0..365
-    const long dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
-    return era * 146097 + dayOfEra - 719468;                                   // 719468 = days 0000-03-01 to 1970-01-01
 }
 
 }  // namespace
@@ -109,9 +66,43 @@ string nowUtcIso() {
     return buffer;
 }
 
-bool isValidIsoUtc(const string& iso) {
-    IsoParts p;
-    return parseIso(iso, p);
+bool isValidIsoUtc(const string& s) {
+    if (s.size() != ISO_LENGTH) {
+        return false;
+    }
+    // Fixed separators: YYYY-MM-DDThh:mm:ssZ (capital T and Z only)
+    if (s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' || s[16] != ':' || s[19] != 'Z') {
+        return false;
+    }
+    int year, month, day, hour, minute, second;
+    if (!readDigits(s, 0, 4, year) || !readDigits(s, 5, 2, month) || !readDigits(s, 8, 2, day) ||
+        !readDigits(s, 11, 2, hour) || !readDigits(s, 14, 2, minute) || !readDigits(s, 17, 2, second)) {
+        return false;
+    }
+    if (year < MIN_YEAR || year > MAX_YEAR || month < 1 || month > 12) {
+        return false;
+    }
+    if (day < 1 || day > daysInMonth(year, month)) {
+        return false;
+    }
+    return hour < 24 && minute < 60 && second < 60;
+}
+
+bool normalizeDateTimeInput(const string& in, string& isoOut) {
+    const string text = trim(in);
+    string candidate = text;
+    if (text.size() == SHORT_INPUT_LENGTH && text[10] == ' ') {          // "YYYY-MM-DD hh:mm"
+        candidate = text.substr(0, 10) + "T" + text.substr(11) + ":00Z";
+    } else if (text.size() == LONG_INPUT_LENGTH && text[10] == ' ') {    // "YYYY-MM-DD hh:mm:ss"
+        candidate = text.substr(0, 10) + "T" + text.substr(11) + "Z";
+    }
+    // Anything else is tested as-is, so only the canonical form can pass. isValidIsoUtc checks every
+    // character, so a bad separator or a missing leading zero (e.g. "9:15") is still rejected.
+    if (!isValidIsoUtc(candidate)) {
+        return false;
+    }
+    isoOut = candidate;
+    return true;
 }
 
 int compareIso(const string& a, const string& b) {
@@ -127,15 +118,6 @@ bool isFuture(const string& iso) {
         return false;
     }
     return compareIso(iso, nowUtcIso()) > 0;
-}
-
-long daysBetween(const string& earlier, const string& later) {
-    IsoParts a;
-    IsoParts b;
-    if (!parseIso(earlier, a) || !parseIso(later, b)) {
-        return 0;
-    }
-    return daysFromCivil(b.year, b.month, b.day) - daysFromCivil(a.year, a.month, a.day);
 }
 
 }  // namespace task1

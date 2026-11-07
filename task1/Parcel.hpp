@@ -44,10 +44,21 @@ bool fromToken(const string& token, ParcelType& out);
 bool fromToken(const string& token, ParcelStatus& out);
 bool fromToken(const string& token, Route& out);
 
+// Converts screen text such as "Ready for Collection" back to an enum (ignores case and surrounding
+// spaces). Used by the workbook importer, whose cells hold the display names.
+// Returns: true and sets out on success; false (out unchanged) for unknown text.
+bool fromDisplay(const string& text, ParcelType& out);
+bool fromDisplay(const string& text, ParcelStatus& out);
+
+// The workbook's category ID for a type (CAT001 Standard ... CAT005 Special-Handling), and the reverse.
+// Only the importer uses these, to cross-check a row's type against its CategoryID.
+const char* categoryIdFor(ParcelType t);
+bool typeFromCategoryId(const string& categoryId, ParcelType& out);
+
 // One parcel record. Owned by ParcelRegistry (Phase 4); queues and heap hold non-owning pointers.
 struct Parcel {
-    string parcelId;                       // P + 6 digits + 2 letters, immutable once registered
-    string recipientId;                    // R + 6 digits
+    string parcelId;                       // P1001 or P000000AA style, upper case, immutable once registered
+    string recipientId;                    // REC001 or R000000 style, upper case
     string recipientName;
     string deliveryCompany;
     ParcelType type = ParcelType::Standard;
@@ -55,7 +66,7 @@ struct Parcel {
     ParcelStatus status = ParcelStatus::Received;
     Route route = Route::None;             // set when the parcel is sorted
     string lastUpdated;                    // UTC ISO-8601, set on every change
-    string remarks;                        // optional note (hold reason, missing note ...)
+    string remarks;                        // optional note (hold reason, missing note ...); = the workbook's HandlingNotes
 };
 
 // What the completed-records stack stores: a COPY of the final facts, never a pointer to a Parcel,

@@ -21,19 +21,6 @@ void printMainMenu() {
          << "0. Exit\n";
 }
 
-// Maps a menu choice 1-6 to the phase that will implement it. Returns 0 for any other choice.
-int phaseForChoice(int choice) {
-    switch (choice) {
-        case 1: return 5;
-        case 2: return 6;
-        case 3: return 7;
-        case 4: return 8;
-        case 5: return 11;
-        case 6: return 9;
-        default: return 0;
-    }
-}
-
 }  // namespace
 
 void runMainMenu() {
@@ -48,7 +35,7 @@ void runMainMenu() {
             cout << "Goodbye.\n";
             return;
         }
-        cout << "Not implemented yet (Phase " << phaseForChoice(choice) << ")\n";
+        cout << "Not implemented yet.\n";
     }
 }
 
