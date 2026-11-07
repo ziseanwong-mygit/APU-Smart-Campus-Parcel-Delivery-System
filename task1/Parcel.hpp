@@ -89,6 +89,11 @@ public:
     ParcelList(const ParcelList&) = delete;
     ParcelList& operator=(const ParcelList&) = delete;
 
+    // Hands the pointer array over to the new list and leaves the old one empty. This is what lets a
+    // function RETURN a ParcelList by value (registry snapshots, search results) without copying
+    // the array and without two lists ever owning (and freeing) the same memory.   O(1)
+    ParcelList(ParcelList&& other) noexcept;
+
     // Returns the pointer at index i, or nullptr when i is outside 0..count-1.   O(1)
     Parcel* at(int i) const;
 

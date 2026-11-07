@@ -126,6 +126,11 @@ ParcelList::ParcelList(int n) : items(nullptr), count(n > 0 ? n : 0) {
     }
 }
 
+ParcelList::ParcelList(ParcelList&& other) noexcept : items(other.items), count(other.count) {
+    other.items = nullptr;   // the source no longer owns the array, so its destructor frees nothing
+    other.count = 0;
+}
+
 ParcelList::~ParcelList() {
     delete[] items;   // frees the pointer array only; the Parcel objects are not ours
 }

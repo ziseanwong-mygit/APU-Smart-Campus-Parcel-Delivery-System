@@ -17,6 +17,7 @@
 #include "LinkedStack.hpp"
 #include "PriorityQueue.hpp"
 #include "Parcel.hpp"
+#include "ParcelRegistry.hpp"
 #include "Sorting.hpp"
 #include "StatusRules.hpp"
 #include "StringUtil.hpp"
@@ -384,6 +385,13 @@ void testValidator() {
 }
 
 // ---------------------------------------------------------------- ParcelList
+ParcelList makeTwoItemList(Parcel* a, Parcel* b) {
+    ParcelList list(2);
+    list.items[0] = a;
+    list.items[1] = b;
+    return list;
+}
+
 void testParcelList() {
     {
         ParcelList empty(0);
@@ -408,6 +416,14 @@ void testParcelList() {
         T1_CHECK(list.at(5) == nullptr);
         T1_CHECK(list.at(-1) == nullptr);
     }   // list destructor frees the array only; 'parcels' are destroyed normally by the block
+    {
+        // A list returned from a function is handed over (moved), not copied: the pointer array is
+        // freed exactly once, by the final owner.
+        Parcel first;
+        Parcel second;
+        ParcelList returned = makeTwoItemList(&first, &second);
+        T1_CHECK(returned.count == 2 && returned.at(0) == &first && returned.at(1) == &second);
+    }
     Parcel p;   // defaults
     T1_CHECK(p.status == ParcelStatus::Received && p.route == Route::None && p.type == ParcelType::Standard);
 }
@@ -854,6 +870,184 @@ void testMergeSort() {
     T1_CHECK(stable);
 }
 
+// ---------------------------------------------------------------- ParcelRegistry
+Parcel* makeParcel(const string& id) {
+    Parcel* p = new Parcel();
+    p->parcelId = id;
+    return p;
+}
+
+bool isPrimeNumber(int n) {
+    if (n < 2) {
+        return false;
+    }
+    for (int divisor = 2; divisor * divisor <= n; ++divisor) {
+        if (n % divisor == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool lessParcelId(Parcel* const& a, Parcel* const& b) { return a->parcelId < b->parcelId; }
+
+void testParcelRegistry() {
+    // Empty registry
+    {
+        ParcelRegistry empty;
+        ParcelList none = empty.snapshot();
+        T1_CHECK(empty.isEmpty() && empty.size() == 0);
+        T1_CHECK(empty.find("P1001") == nullptr && !empty.remove("P1001") && !empty.insert(nullptr));
+        T1_CHECK(none.count == 0 && none.items == nullptr);
+        T1_CHECK(empty.bucketCount() == 31 && empty.usedBuckets() == 0 && empty.longestChain() == 0);
+        T1_CHECK(empty.loadFactor() == 0.0);
+    }
+
+    // Insert / find / remove a handful, duplicates, case-insensitivity
+    {
+        ParcelRegistry reg;
+        Parcel* stored[5];
+        for (int i = 0; i < 5; ++i) {
+            stored[i] = makeParcel(formatParcelId(1001 + i));
+            T1_CHECK(reg.insert(stored[i]));
+        }
+        T1_CHECK(reg.size() == 5 && !reg.isEmpty());
+        for (int i = 0; i < 5; ++i) {
+            T1_CHECK(reg.find(formatParcelId(1001 + i)) == stored[i]);
+        }
+        T1_CHECK(reg.find("p1001") == stored[0]);     // lookups ignore case
+        T1_CHECK(reg.find("P9999") == nullptr);
+
+        // A rejected insert leaves the parcel with the caller, who must delete it. (If a bug made the
+        // registry accept it, the test must NOT delete it: the registry would own it and free it too.)
+        Parcel* duplicate = makeParcel("P1003");
+        const bool duplicateRejected = !reg.insert(duplicate);
+        T1_CHECK(duplicateRejected && reg.size() == 5 && reg.find("P1003") == stored[2]);
+        if (duplicateRejected) {
+            duplicate->remarks = "still mine";         // still ours, so writing to it is safe
+            T1_CHECK(duplicate->remarks == "still mine");
+            delete duplicate;
+        }
+        Parcel* lowerCaseDuplicate = makeParcel("p1002");
+        const bool lowerCaseRejected = !reg.insert(lowerCaseDuplicate);   // another case is still a duplicate
+        T1_CHECK(lowerCaseRejected);
+        if (lowerCaseRejected) {
+            delete lowerCaseDuplicate;
+        }
+
+        T1_CHECK(reg.remove("P1002") && reg.size() == 4 && reg.find("P1002") == nullptr);
+        T1_CHECK(!reg.remove("P1002"));                // already gone
+        T1_CHECK(reg.remove("p1001") && reg.size() == 3);   // remove ignores case too
+        Parcel* lower = makeParcel("p7777");
+        T1_CHECK(reg.insert(lower) && reg.find("P7777") == lower);
+    }   // the destructor deletes every parcel still stored (the leak report would show a miss)
+
+    // 500 generated IDs: growth keeps the load factor low and loses nothing
+    {
+        ParcelRegistry reg;
+        bool allInserted = true;
+        for (int i = 0; i < 500; ++i) {
+            allInserted = allInserted && reg.insert(makeParcel(formatParcelId(1001 + i)));
+        }
+        T1_CHECK(allInserted && reg.size() == 500);
+        bool allFound = true;
+        for (int i = 0; i < 500; ++i) {
+            const string id = formatParcelId(1001 + i);
+            const Parcel* found = reg.find(id);
+            allFound = allFound && found != nullptr && found->parcelId == id;
+        }
+        T1_CHECK(allFound);
+        T1_CHECK(reg.loadFactor() <= HASH_MAX_LOAD);
+        T1_CHECK(reg.bucketCount() > HASH_INITIAL_BUCKETS && isPrimeNumber(reg.bucketCount()));
+        T1_CHECK(reg.longestChain() >= 1 && reg.longestChain() <= 12);   // a sane hash spreads the IDs
+        T1_CHECK(reg.usedBuckets() >= 1 && reg.usedBuckets() <= 500);
+
+        ParcelList all = reg.snapshot();                 // no duplicates: sort the pointers, compare neighbours
+        T1_CHECK(all.count == 500);
+        mergeSort(all.items, all.count, lessParcelId);
+        bool distinct = true;
+        for (int i = 1; i < all.count; ++i) {
+            distinct = distinct && all.at(i)->parcelId != all.at(i - 1)->parcelId;
+        }
+        T1_CHECK(distinct);
+
+        bool allRemoved = true;                          // remove everything: empty again, then reusable
+        for (int i = 0; i < 500; ++i) {
+            allRemoved = allRemoved && reg.remove(formatParcelId(1001 + i));
+        }
+        T1_CHECK(allRemoved && reg.isEmpty() && reg.snapshot().count == 0 && reg.usedBuckets() == 0);
+        T1_CHECK(reg.insert(makeParcel("P1001")) && reg.find("P1001") != nullptr && reg.size() == 1);
+    }
+
+    // Collisions: four IDs that really share one bucket (found with bucketIndexOf, no rehash needed)
+    {
+        ParcelRegistry probe;
+        const int target = probe.bucketIndexOf("P2000");
+        string colliding[4];
+        int found = 0;
+        for (int n = 2000; n < 20000 && found < 4; ++n) {
+            const string id = formatParcelId(n);
+            if (probe.bucketIndexOf(id) == target) {
+                colliding[found++] = id;
+            }
+        }
+        T1_CHECK(found == 4);
+
+        ParcelRegistry reg;
+        for (int i = 0; i < 4; ++i) {
+            reg.insert(makeParcel(colliding[i]));
+        }
+        T1_CHECK(reg.bucketCount() == 31 && reg.longestChain() == 4 && reg.usedBuckets() == 1);
+        // Newest is inserted at the head: chain = colliding[3] (head), [2], [1], [0] (tail).
+        T1_CHECK(reg.remove(colliding[3]));                                        // head of the chain
+        T1_CHECK(reg.find(colliding[0]) && reg.find(colliding[1]) && reg.find(colliding[2]));
+        T1_CHECK(reg.find(colliding[3]) == nullptr);
+        T1_CHECK(reg.remove(colliding[1]));                                        // middle of the chain
+        T1_CHECK(reg.find(colliding[0]) && reg.find(colliding[2]) && reg.find(colliding[1]) == nullptr);
+        T1_CHECK(reg.remove(colliding[0]));                                        // tail of the chain
+        T1_CHECK(reg.find(colliding[2]) && reg.size() == 1 && reg.longestChain() == 1);
+        T1_CHECK(reg.remove(colliding[2]) && reg.isEmpty() && reg.usedBuckets() == 0);
+    }
+
+    // A tiny table must grow without losing or moving any parcel
+    {
+        ParcelRegistry tiny(1);
+        T1_CHECK(tiny.bucketCount() == 2);               // 1 is rounded up to the next prime
+        Parcel* kept[20];
+        bool inserted = true;
+        for (int i = 0; i < 20; ++i) {
+            kept[i] = makeParcel(formatParcelId(3000 + i));
+            inserted = inserted && tiny.insert(kept[i]);
+        }
+        T1_CHECK(inserted && tiny.size() == 20 && tiny.bucketCount() > 2);
+        T1_CHECK(tiny.loadFactor() <= HASH_MAX_LOAD && isPrimeNumber(tiny.bucketCount()));
+        bool samePointers = true;                        // rehash re-links nodes only; parcels stay put
+        for (int i = 0; i < 20; ++i) {
+            samePointers = samePointers && tiny.find(formatParcelId(3000 + i)) == kept[i];
+        }
+        T1_CHECK(samePointers);
+    }
+
+    // clear(): deletes the parcels, keeps the registry usable; snapshot holds the real pointers
+    {
+        ParcelRegistry reg;
+        Parcel* kept[10];
+        for (int i = 0; i < 10; ++i) {
+            kept[i] = makeParcel(formatParcelId(4000 + i));
+            reg.insert(kept[i]);
+        }
+        ParcelList snap = reg.snapshot();
+        bool allKnown = snap.count == 10;
+        for (int i = 0; i < snap.count; ++i) {
+            allKnown = allKnown && reg.find(snap.at(i)->parcelId) == snap.at(i);
+        }
+        T1_CHECK(allKnown);
+        reg.clear();
+        T1_CHECK(reg.isEmpty() && reg.find("P4000") == nullptr && reg.usedBuckets() == 0);
+        T1_CHECK(reg.insert(makeParcel("P4000")) && reg.size() == 1);
+    }
+}
+
 }  // namespace
 
 int runSelfTests() {
@@ -878,6 +1072,8 @@ int runSelfTests() {
     testPriorityQueue();
     beginSuite("MergeSort");
     testMergeSort();
+    beginSuite("ParcelRegistry");
+    testParcelRegistry();
 
     cout << g_checks << " checks, " << g_failures << " failures\n";
 
