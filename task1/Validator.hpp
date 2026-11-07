@@ -37,6 +37,11 @@ OpResult validateCompany(const string& value);        // 2-30 chars, letters dig
 // The one-argument overload is the strict form, usable with InputHelper::readValidated.
 OpResult validateArrival(const string& value, bool rejectFuture);
 OpResult validateArrival(const string& value);
+// A staff-written explanation that must not be blank (hold / return / cancel reasons, special-handling notes).
+// Same character and length rules as remarks.
+OpResult validateReason(const string& value);          // label "Reason"
+OpResult validateHandlingNote(const string& value);    // label "Handling note"
+
 OpResult validateRemarks(const string& value);        // optional: blank is OK, max 80 chars
 
 }  // namespace task1

@@ -216,4 +216,25 @@ OpResult validateRemarks(const string& value) {
     return OpResult::success();
 }
 
+namespace {
+
+// Required (not blank) AND valid as a remark (length, no commas/quotes/control characters).
+OpResult validateRequiredRemark(const string& label, const string& value) {
+    const OpResult required = validateRequired(label, value);
+    if (!required.ok) {
+        return required;
+    }
+    return validateRemarks(value);
+}
+
+}  // namespace
+
+OpResult validateReason(const string& value) {
+    return validateRequiredRemark("Reason", value);
+}
+
+OpResult validateHandlingNote(const string& value) {
+    return validateRequiredRemark("Handling note", value);
+}
+
 }  // namespace task1

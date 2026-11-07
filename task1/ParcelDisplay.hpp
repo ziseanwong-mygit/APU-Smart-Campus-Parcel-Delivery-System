@@ -24,6 +24,19 @@ void printParcelDetail(const Parcel& parcel);
 // "[INFO] No parcels found for <what>." (what example: "recipient REC001").
 void printEmptyResult(const string& what);
 
+// ---- sorting and processing (R3) ----
+// The next incoming parcel with the route the rules suggest and the priority it would get.
+void printSortProposal(const Parcel& parcel, Route suggested);
+
+// Output O4: the one-line result of a status change ("Parcel P1001: Pending -> Processing") in a box.
+void printStatusChange(const string& message);
+
+// Output O3: the parcel that was selected for processing, with its route and priority level.
+void printSelectedForProcessing(const Parcel& parcel);
+
+// Output O2: the pending parcels, numbered in processing order, with priority level and route.
+void printPendingList(const ParcelList& pending);
+
 // Compact table of recent registrations. `recent` is oldest first (as the service returns it); the
 // table shows the NEWEST first.
 void printRecentRegistrations(const ParcelList& recent);

@@ -4,6 +4,7 @@
 
 #include "Config.hpp"
 #include "DateTimeUtil.hpp"
+#include "ParcelRules.hpp"
 #include "StringUtil.hpp"
 #include "Validator.hpp"
 using namespace std;
@@ -97,15 +98,9 @@ const int SAMPLE_COUNT = static_cast<int>(sizeof(SAMPLES) / sizeof(SAMPLES[0]));
 
 ParcelService::ParcelService()
     : m_registry(HASH_INITIAL_BUCKETS),
-      m_processingQueue(&ParcelService::higherPriority),
+      m_processingQueue(&higherPriority),
       m_recentRegistrations(RECENT_BUFFER_CAPACITY),
       m_nextIdNumber(FIRST_GENERATED_PARCEL_NUMBER) {}
-
-bool ParcelService::higherPriority(Parcel* const& a, Parcel* const& b) {
-    // PLACEHOLDER (Phase 7): earlier arrival first, then the smaller ID so the order is total.
-    const int byArrival = compareIso(a->arrivalDateTime, b->arrivalDateTime);
-    return byArrival != 0 ? byArrival < 0 : a->parcelId < b->parcelId;
-}
 
 // ---------------------------------------------------------------- registration (R1, O1)
 //

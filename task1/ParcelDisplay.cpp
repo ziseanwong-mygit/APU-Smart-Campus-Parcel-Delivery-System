@@ -4,6 +4,7 @@
 
 #include <iostream>
 
+#include "ParcelRules.hpp"
 #include "StatusRules.hpp"
 #include "StringUtil.hpp"
 using namespace std;
@@ -40,6 +41,15 @@ string tableRow(const string* cells, const size_t* widths, int columns) {
     return line;
 }
 
+// Type name without the word "Parcel" ("Large Parcel" -> "Large") so table columns stay narrow.
+string shortTypeName(ParcelType type) {
+    string name = toDisplay(type);
+    if (name.size() > 7 && name.compare(name.size() - 7, 7, " Parcel") == 0) {
+        name.erase(name.size() - 7);
+    }
+    return name;
+}
+
 void printBoxRow(const string& label, const string& value) {
     cout << "| " << cell(label, LABEL_WIDTH) << ": " << cell(value, VALUE_WIDTH) << " |\n";
 }
@@ -74,10 +84,7 @@ void printParcelTable(const ParcelList& list, int startIndex, int pageSize) {
     cout << rule(widths, 8) << "\n" << tableRow(header, widths, 8) << "\n" << rule(widths, 8) << "\n";
     for (int i = first; i < last; ++i) {
         const Parcel* p = list.at(i);
-        string type = toDisplay(p->type);
-        if (type.size() > 7 && type.compare(type.size() - 7, 7, " Parcel") == 0) {
-            type.erase(type.size() - 7);   // "Large Parcel" -> "Large" keeps the column narrow
-        }
+        const string type = shortTypeName(p->type);
         // "2026-11-06T09:15:00Z" is shown as "2026-11-06 09:15" (the seconds are rarely useful on screen)
         const string& full = p->arrivalDateTime;
         const string arrival = full.size() >= 16 ? full.substr(0, 10) + " " + full.substr(11, 5) : full;
@@ -104,6 +111,53 @@ void printParcelDetail(const Parcel& parcel) {
 
 void printEmptyResult(const string& what) {
     printInfo("No parcels found for " + what + ".");
+}
+
+void printSortProposal(const Parcel& parcel, Route suggested) {
+    cout << "Next incoming parcel (first in the queue):\n"
+         << "  Parcel ID       : " << parcel.parcelId << "\n"
+         << "  Recipient       : " << parcel.recipientId << " - " << parcel.recipientName << "\n"
+         << "  Parcel Type     : " << toDisplay(parcel.type) << "\n"
+         << "  Arrival         : " << parcel.arrivalDateTime << "\n"
+         << "  Suggested route : " << describeRoute(suggested) << "\n"
+         << "  Priority level  : " << priorityLabel(priorityLevel(parcel)) << "\n";
+}
+
+void printStatusChange(const string& message) {
+    const string border = "+" + string(message.size() + 2, '-') + "+";
+    cout << border << "\n| " << message << " |\n" << border << "\n";
+}
+
+void printSelectedForProcessing(const Parcel& parcel) {
+    const string border = "+" + string(BOX_INNER_WIDTH, '-') + "+";
+    const string title = "PARCEL SELECTED FOR PROCESSING";
+    const size_t left = (BOX_INNER_WIDTH - title.size()) / 2;
+    cout << border << "\n"
+         << "|" << string(left, ' ') << title << string(BOX_INNER_WIDTH - left - title.size(), ' ') << "|\n"
+         << border << "\n";
+    printBoxRow("Parcel ID", parcel.parcelId);
+    printBoxRow("Recipient", parcel.recipientId + " - " + parcel.recipientName);
+    printBoxRow("Parcel Type", toDisplay(parcel.type));
+    printBoxRow("Route", toDisplay(parcel.route));
+    printBoxRow("Priority", priorityLabel(priorityLevel(parcel)));
+    printBoxRow("Status", toDisplay(parcel.status));
+    cout << border << "\n";
+}
+
+void printPendingList(const ParcelList& pending) {
+    const size_t widths[] = {3, 9, 14, 16, 16, 22, 16};
+    const string header[] = {"#", "Parcel ID", "Recipient Name", "Type", "Arrival", "Priority", "Route"};
+    cout << "PENDING PARCELS (in processing order)\n" << rule(widths, 7) << "\n"
+         << tableRow(header, widths, 7) << "\n" << rule(widths, 7) << "\n";
+    for (int i = 0; i < pending.count; ++i) {
+        const Parcel* p = pending.at(i);
+        const string& full = p->arrivalDateTime;
+        const string arrival = full.size() >= 16 ? full.substr(0, 10) + " " + full.substr(11, 5) : full;
+        const string row[] = {to_string(i + 1), p->parcelId, p->recipientName, shortTypeName(p->type), arrival,
+                              priorityLabel(priorityLevel(*p)), toDisplay(p->route)};
+        cout << tableRow(row, widths, 7) << "\n";
+    }
+    cout << rule(widths, 7) << "\n";
 }
 
 void printRecentRegistrations(const ParcelList& recent) {

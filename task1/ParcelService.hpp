@@ -73,6 +73,51 @@ public:
     // reach it.
     void purgeFromRecent(Parcel* p);
 
+    // ---- sort & process incoming parcels (R3, O2, O3, O4). Every status change goes through the one
+    // private method transitionTo; each successful operation returns the O4 text "Parcel X: old -> new".
+
+    // The parcel at the front of the intake queue (the next one to be sorted). Fails with
+    // "No incoming parcels are waiting to be sorted." when the queue is empty.
+    OpResult peekNextIncoming(const Parcel*& out) const;
+
+    // Sorts the FRONT intake parcel. chosen == Route::None accepts the suggested route. Collection,
+    // Delivery, SpecialHandling and ReturnToSender make it Pending (it joins the priority heap); Hold makes it
+    // On Hold. ReturnToSender and Hold need a reason. Nothing changes if a check fails.
+    OpResult sortNextIncoming(Route chosen, const string& reason);
+
+    // Sorts every intake parcel in arrival order with its suggested route. Returns the number sorted;
+    // routedCount = sent to the pending list, heldCount = put on hold (always 0 with suggested routes).
+    int sortAllIncoming(int& routedCount, int& heldCount);
+
+    // The pending parcels in processing order (most urgent first), O(n log n) on a copy of the heap (O2).
+    ParcelList listPending() const;
+
+    // Takes the most urgent pending parcel out of the heap (O(log n)) and makes it Processing (O3).
+    // Fails with "There are no pending parcels to process." when the heap is empty.
+    OpResult processNext(const Parcel*& selected);
+
+    // Finishes a Processing parcel: Collection -> Ready for Collection, Delivery -> Out for Delivery,
+    // SpecialHandling -> Ready for Collection (a handling note is required), ReturnToSender -> Returned.
+    OpResult completeProcessing(const string& parcelId, const string& handlingNote);
+
+    // Pending/Processing -> On Hold (reason required); On Hold -> Pending again (route suggested afresh,
+    // except that a staff-chosen ReturnToSender is kept).
+    OpResult holdParcel(const string& parcelId, const string& reason);
+    OpResult releaseHold(const string& parcelId);
+
+    int pendingCount() const;   // parcels in the priority heap
+    int onHoldCount() const;    // parcels with status On Hold (scans the registry, O(n))
+    int archiveCount() const;   // records on the completed-records stack
+
+    // The most recent completed-record (top of the stack). Returns false if the stack is empty.   O(1)
+    bool latestArchiveEntry(ArchiveEntry& out) const;
+
+    // Self-check of the invariants of DESIGN.md section 6: every Received parcel is in the intake queue
+    // exactly as often as the queue says, every Pending parcel is in the heap, no other parcel is in either,
+    // and there is one archive entry per terminal parcel (valid while no record has been deleted).
+    // On failure `problem` says what is wrong. O(n^2) - meant for tests, not for the menu.
+    bool checkInvariants(string& problem) const;
+
     // Registers 20 built-in sample parcels through registerParcel and returns how many were accepted.
     // Development aid: they use recipients REC001-REC006 of the supplied directory file.
     int loadBuiltInSamples();
@@ -94,8 +139,14 @@ private:
     RecipientDirectory m_recipients;
     long m_nextIdNumber;   // the next number generateParcelId will try
 
-    // PLACEHOLDER (Phase 7): arrival order only. Phase 7 replaces it with the real priority rule.
-    static bool higherPriority(Parcel* const& a, Parcel* const& b);
+    // THE ONLY CODE THAT ASSIGNS Parcel::status. Checks the status rules, moves the parcel out of the
+    // structure it leaves and into the one it enters, stamps lastUpdated, records `note` in the remarks,
+    // and pushes an archive entry for a final status. Returns "Parcel X: old -> new" on success.
+    // alreadyOutOfHeap = true when the caller has just taken the parcel out of the heap itself
+    // (processNext uses extractTop, which is O(log n); removing it again would cost O(n)).
+    OpResult transitionTo(Parcel& parcel, ParcelStatus newStatus, const string& note, bool alreadyOutOfHeap = false);
+
+    Parcel* findMutable(const string& parcelId) const;   // registry lookup by (normalised) ID
 
     OpResult checkRecipient(const string& recipientId, const string& name) const;
     void noteIdUsed(const string& id);

@@ -20,6 +20,7 @@
 #include "PriorityQueue.hpp"
 #include "Parcel.hpp"
 #include "ParcelRegistry.hpp"
+#include "ParcelRules.hpp"
 #include "ParcelService.hpp"
 #include "ParcelSort.hpp"
 #include "RecipientDirectory.hpp"
@@ -1463,6 +1464,282 @@ void testQueriesAndSorting() {
     T1_CHECK(empty.findById("P1001") == nullptr);
 }
 
+// ---------------------------------------------------------------- Sort & process
+// Fails the test (with the reason) when one of the structure invariants of DESIGN.md section 6 is broken.
+void checkInvariantsOf(const ParcelService& service) {
+    string problem;
+    const bool ok = service.checkInvariants(problem);
+    T1_CHECK_MSG(ok, problem.c_str());
+}
+
+// Registers one parcel of the given type and arrival time (auto ID) and returns it.
+const Parcel* registerTyped(ParcelService& service, ParcelType type, const string& arrival) {
+    NewParcelInput in = makeInput("REC901", "Tan Ah Kow");
+    in.type = type;
+    in.arrivalDateTime = arrival;
+    const Parcel* created = nullptr;
+    service.registerParcel(in, created);
+    return created;
+}
+
+void testRulesAndOrder() {
+    Parcel p;
+    const ParcelType types[] = {ParcelType::Standard, ParcelType::Large, ParcelType::Fragile, ParcelType::Document,
+                                ParcelType::SpecialHandling};
+    const Route routes[] = {Route::Collection, Route::Delivery, Route::SpecialHandling, Route::Collection,
+                            Route::SpecialHandling};
+    const int levels[] = {4, 3, 1, 2, 1};
+    for (int i = 0; i < 5; ++i) {
+        p.type = types[i];
+        T1_CHECK(suggestRoute(p) == routes[i]);
+        T1_CHECK(priorityLevel(p) == levels[i]);
+        p.route = Route::ReturnToSender;                       // a return to sender is always level 5
+        T1_CHECK(priorityLevel(p) == 5);
+        p.route = Route::None;
+    }
+    T1_CHECK(describeRoute(Route::Collection) == "Prepare for recipient collection");
+    T1_CHECK(describeRoute(Route::Hold) == "Place on hold for investigation");
+    T1_CHECK(priorityLabel(1) == "1 - Fragile / special" && priorityLabel(5) == "5 - Return to sender");
+
+    // The comparator is a total order: for two different parcels exactly one comes first
+    ParcelService service;
+    service.loadBuiltInSamples();
+    const ParcelList all = service.listAll();
+    bool total = true;
+    for (int i = 0; i < all.count; ++i) {
+        for (int j = 0; j < all.count; ++j) {
+            if (i != j && higherPriority(all.items[i], all.items[j]) == higherPriority(all.items[j], all.items[i])) {
+                total = false;
+            }
+        }
+    }
+    T1_CHECK(total);
+    // Equal level and equal arrival: the smaller ID wins
+    Parcel first = makeSortParcel("P1001", "A", "DHL", "2025-01-04T08:00:00Z", ParcelStatus::Pending);
+    Parcel second = makeSortParcel("P1002", "B", "DHL", "2025-01-04T08:00:00Z", ParcelStatus::Pending);
+    Parcel* a = &first;
+    Parcel* b = &second;
+    T1_CHECK(higherPriority(a, b) && !higherPriority(b, a));
+}
+
+void testSortAndProcessOrder() {
+    ParcelService service;
+    // Registered in this order (IDs P1001..P1006): standard, fragile, document, large, special, fragile
+    registerTyped(service, ParcelType::Standard, "2025-01-04T08:00:00Z");
+    registerTyped(service, ParcelType::Fragile, "2025-01-04T09:00:00Z");
+    registerTyped(service, ParcelType::Document, "2025-01-04T10:00:00Z");
+    registerTyped(service, ParcelType::Large, "2025-01-04T07:00:00Z");
+    registerTyped(service, ParcelType::SpecialHandling, "2025-01-04T11:00:00Z");
+    registerTyped(service, ParcelType::Fragile, "2025-01-04T08:30:00Z");
+    T1_CHECK(service.intakeCount() == 6 && service.pendingCount() == 0);
+    checkInvariantsOf(service);
+
+    int routed = 0;
+    int held = 0;
+    T1_CHECK(service.sortAllIncoming(routed, held) == 6 && routed == 6 && held == 0);
+    T1_CHECK(service.intakeCount() == 0 && service.pendingCount() == 6);
+    T1_CHECK(service.findById("P1001")->route == Route::Collection && service.findById("P1001")->status == ParcelStatus::Pending);
+    T1_CHECK(service.findById("P1004")->route == Route::Delivery && service.findById("P1002")->route == Route::SpecialHandling);
+    checkInvariantsOf(service);
+
+    // Hand-computed order: level 1 by arrival (P1006 08:30, P1002 09:00, P1005 11:00), then the document
+    // (level 2), the large parcel (3) and the standard parcel (4).
+    const string expected[] = {"P1006", "P1002", "P1005", "P1003", "P1004", "P1001"};
+    const ParcelList pending = service.listPending();
+    T1_CHECK(idsOf(pending) == "P1006,P1002,P1005,P1003,P1004,P1001");
+    T1_CHECK(service.pendingCount() == 6);                         // listing did not change the heap
+    for (int i = 0; i < 6; ++i) {
+        const Parcel* selected = nullptr;
+        const OpResult result = service.processNext(selected);
+        T1_CHECK(result.ok && selected != nullptr && selected->parcelId == expected[i]);
+        T1_CHECK(selected != nullptr && selected->status == ParcelStatus::Processing);
+        T1_CHECK(result.message == "Parcel " + expected[i] + ": Pending -> Processing");
+        T1_CHECK(service.pendingCount() == 5 - i);
+        checkInvariantsOf(service);
+    }
+    const Parcel* none = nullptr;
+    const OpResult empty = service.processNext(none);
+    T1_CHECK(!empty.ok && empty.message == "There are no pending parcels to process." && none == nullptr);
+}
+
+void testFifoAndHold() {
+    ParcelService service;
+    for (int i = 0; i < 5; ++i) {
+        registerTyped(service, ParcelType::Standard, "2025-01-04T08:00:00Z");
+    }
+    // FIFO: sorting one at a time takes the parcels in registration order
+    for (int i = 0; i < 3; ++i) {
+        const Parcel* front = nullptr;
+        T1_CHECK(service.peekNextIncoming(front).ok && front != nullptr && front->parcelId == formatParcelId(1001 + i));
+        T1_CHECK(service.sortNextIncoming(Route::None, "").ok);
+        T1_CHECK(service.intakeCount() == 4 - i && service.pendingCount() == i + 1);
+    }
+    checkInvariantsOf(service);
+
+    // Hold needs a reason; a refused hold leaves the parcel at the front untouched
+    const Parcel* front = nullptr;
+    T1_CHECK(service.peekNextIncoming(front).ok && front->parcelId == "P1004");
+    const OpResult noReason = service.sortNextIncoming(Route::Hold, "");
+    T1_CHECK(!noReason.ok && containsIgnoreCase(noReason.message, "Missing information"));
+    T1_CHECK(!service.sortNextIncoming(Route::Hold, "   ").ok);
+    T1_CHECK(!service.sortNextIncoming(Route::ReturnToSender, "").ok);
+    T1_CHECK(!service.sortNextIncoming(Route::Hold, "bad, comma").ok);
+    T1_CHECK(service.peekNextIncoming(front).ok && front != nullptr && front->parcelId == "P1004" &&
+             front->status == ParcelStatus::Received);
+    T1_CHECK(front != nullptr && front->route == Route::None && service.intakeCount() == 2);
+    const OpResult hold = service.sortNextIncoming(Route::Hold, "Customs check");
+    T1_CHECK(hold.ok && hold.message == "Parcel P1004: Received -> On Hold");
+    const Parcel* held = service.findById("P1004");
+    T1_CHECK(held != nullptr && held->status == ParcelStatus::OnHold && held->route == Route::Hold &&
+             held->remarks == "Customs check");
+    T1_CHECK(service.pendingCount() == 3 && service.onHoldCount() == 1 && service.intakeCount() == 1);
+    T1_CHECK(service.peekNextIncoming(front).ok && front->parcelId == "P1005");   // the queue moved on
+    checkInvariantsOf(service);
+}
+
+void testCompleteProcessing() {
+    ParcelService service;
+    registerTyped(service, ParcelType::Standard, "2025-01-04T08:00:00Z");   // P1001 -> Collection
+    registerTyped(service, ParcelType::Large, "2025-01-04T09:00:00Z");      // P1002 -> Delivery
+    registerTyped(service, ParcelType::Fragile, "2025-01-04T10:00:00Z");    // P1003 -> SpecialHandling
+    registerTyped(service, ParcelType::Standard, "2025-01-04T11:00:00Z");   // P1004 -> staff: Return to sender
+    registerTyped(service, ParcelType::Document, "2025-01-04T12:00:00Z");   // P1005 stays Pending
+    T1_CHECK(service.sortNextIncoming(Route::None, "").ok && service.sortNextIncoming(Route::None, "").ok);
+    T1_CHECK(service.sortNextIncoming(Route::None, "").ok);
+    T1_CHECK(service.sortNextIncoming(Route::ReturnToSender, "Wrong address").ok);
+    T1_CHECK(service.sortNextIncoming(Route::None, "").ok);
+    T1_CHECK(service.findById("P1004")->route == Route::ReturnToSender);
+    T1_CHECK(service.listPending().count == 5 && idsOf(service.listPending()) == "P1003,P1005,P1002,P1001,P1004");
+    const Parcel* selected = nullptr;
+    for (int i = 0; i < 4; ++i) {                                            // P1003, P1005, P1002, P1001
+        T1_CHECK(service.processNext(selected).ok);
+    }
+    // Not in Processing: P1004 is still Pending
+    const OpResult pendingOne = service.completeProcessing("P1004", "");
+    T1_CHECK(!pendingOne.ok && containsIgnoreCase(pendingOne.message, "not in Processing"));
+    T1_CHECK(service.processNext(selected).ok && selected->parcelId == "P1004");   // now P1004 is Processing
+
+    const OpResult ready = service.completeProcessing("p1001", "");
+    T1_CHECK(ready.ok && ready.message == "Parcel P1001: Processing -> Ready for Collection");
+    const OpResult out = service.completeProcessing("P1002", "");
+    T1_CHECK(out.ok && out.message == "Parcel P1002: Processing -> Out for Delivery");
+    // A special-handling parcel needs a handling note; without it nothing changes
+    const OpResult noNote = service.completeProcessing("P1003", "  ");
+    T1_CHECK(!noNote.ok && service.findById("P1003")->status == ParcelStatus::Processing);
+    T1_CHECK(service.completeProcessing("P1003", "Packed in foam").ok);
+    T1_CHECK(service.findById("P1003")->status == ParcelStatus::ReadyForCollection);
+    T1_CHECK(service.findById("P1003")->remarks == "Packed in foam");
+    // Return to sender completes into the final status Returned and is archived (top of the stack)
+    T1_CHECK(service.archiveCount() == 0);
+    const OpResult returned = service.completeProcessing("P1004", "");
+    T1_CHECK(returned.ok && returned.message == "Parcel P1004: Processing -> Returned");
+    T1_CHECK(service.archiveCount() == 1);
+    ArchiveEntry latest;
+    T1_CHECK(service.latestArchiveEntry(latest) && latest.parcelId == "P1004" && latest.finalStatus == ParcelStatus::Returned);
+    T1_CHECK(service.findById("P1004")->remarks == "Wrong address");
+    checkInvariantsOf(service);
+
+    // Already completed / already finished / not found
+    const OpResult again = service.completeProcessing("P1004", "");
+    T1_CHECK(!again.ok && containsIgnoreCase(again.message, "already Returned") && containsIgnoreCase(again.message, "(completed)"));
+    const OpResult twice = service.completeProcessing("P1001", "");
+    T1_CHECK(!twice.ok && containsIgnoreCase(twice.message, "already Ready for Collection"));
+    const OpResult missing = service.completeProcessing("P9999", "");
+    T1_CHECK(!missing.ok && containsIgnoreCase(missing.message, "No parcel found"));
+    T1_CHECK(service.archiveCount() == 1);
+    checkInvariantsOf(service);
+}
+
+void testHoldAndRelease() {
+    ParcelService service;
+    registerTyped(service, ParcelType::Standard, "2025-01-04T08:00:00Z");   // P1001
+    registerTyped(service, ParcelType::Fragile, "2025-01-04T09:00:00Z");    // P1002
+    registerTyped(service, ParcelType::Document, "2025-01-04T10:00:00Z");   // P1003
+    int routed = 0;
+    int held = 0;
+    service.sortAllIncoming(routed, held);
+    T1_CHECK(service.pendingCount() == 3);
+
+    // Hold a Pending parcel: it leaves the heap; release puts it back with a fresh route
+    T1_CHECK(!service.holdParcel("P1002", "").ok && !service.holdParcel("P9999", "x").ok);
+    const OpResult hold = service.holdParcel("p1002", "Customs check");
+    T1_CHECK(hold.ok && hold.message == "Parcel P1002: Pending -> On Hold");
+    T1_CHECK(service.pendingCount() == 2 && service.onHoldCount() == 1 && service.findById("P1002")->route == Route::Hold);
+    checkInvariantsOf(service);
+    const OpResult release = service.releaseHold("P1002");
+    T1_CHECK(release.ok && release.message == "Parcel P1002: On Hold -> Pending");
+    T1_CHECK(service.pendingCount() == 3 && service.onHoldCount() == 0);
+    T1_CHECK(service.findById("P1002")->route == Route::SpecialHandling);      // route suggested again
+    T1_CHECK(idsOf(service.listPending()) == "P1002,P1003,P1001");              // back in its place in the order
+    T1_CHECK(!service.releaseHold("P1002").ok && !service.releaseHold("P9999").ok);   // not On Hold / unknown
+    checkInvariantsOf(service);
+
+    // Hold a Processing parcel; a parcel that is finished cannot be held
+    const Parcel* selected = nullptr;
+    T1_CHECK(service.processNext(selected).ok && selected->parcelId == "P1002");
+    T1_CHECK(service.holdParcel("P1002", "Box damaged").ok && service.findById("P1002")->status == ParcelStatus::OnHold);
+    T1_CHECK(service.releaseHold("P1002").ok && service.pendingCount() == 3);
+    T1_CHECK(service.processNext(selected).ok && service.completeProcessing("P1002", "Checked").ok);
+    const OpResult finished = service.holdParcel("P1002", "Too late");
+    T1_CHECK(!finished.ok && containsIgnoreCase(finished.message, "only Pending or Processing"));
+    checkInvariantsOf(service);
+
+    // A staff-chosen return to sender survives a hold (so the parcel keeps its lowest priority)
+    ParcelService returnService;
+    registerTyped(returnService, ParcelType::Fragile, "2025-01-04T08:00:00Z");
+    T1_CHECK(returnService.sortNextIncoming(Route::ReturnToSender, "Refused by recipient").ok);
+    T1_CHECK(returnService.holdParcel("P1001", "Waiting for sender").ok);
+    T1_CHECK(returnService.findById("P1001")->route == Route::ReturnToSender);
+    T1_CHECK(returnService.releaseHold("P1001").ok && returnService.findById("P1001")->route == Route::ReturnToSender);
+    T1_CHECK(returnService.pendingCount() == 1);
+    checkInvariantsOf(returnService);
+
+    // Remarks: notes are appended with "; ", and a note that would overflow replaces the old text
+    ParcelService notes;
+    registerTyped(notes, ParcelType::Standard, "2025-01-04T08:00:00Z");
+    notes.sortAllIncoming(routed, held);
+    T1_CHECK(notes.holdParcel("P1001", "First note").ok && notes.releaseHold("P1001").ok);
+    const Parcel* selectedNotes = nullptr;
+    T1_CHECK(notes.processNext(selectedNotes).ok && notes.completeProcessing("P1001", "Second note").ok);
+    T1_CHECK(notes.findById("P1001")->remarks == "First note; Second note");
+    ParcelService longNotes;
+    registerTyped(longNotes, ParcelType::Standard, "2025-01-04T08:00:00Z");
+    longNotes.sortAllIncoming(routed, held);
+    const string sixty(60, 'a');
+    T1_CHECK(longNotes.holdParcel("P1001", sixty).ok && longNotes.releaseHold("P1001").ok);
+    T1_CHECK(longNotes.processNext(selectedNotes).ok && longNotes.completeProcessing("P1001", string(60, 'b')).ok);
+    T1_CHECK(longNotes.findById("P1001")->remarks == string(60, 'b'));            // 121 characters would not fit
+    checkInvariantsOf(longNotes);
+}
+
+void testEmptyCollections() {
+    ParcelService service;
+    const Parcel* none = nullptr;
+    const OpResult peek = service.peekNextIncoming(none);
+    T1_CHECK(!peek.ok && peek.message == "No incoming parcels are waiting to be sorted." && none == nullptr);
+    const OpResult sort = service.sortNextIncoming(Route::None, "");
+    T1_CHECK(!sort.ok && sort.message == "No incoming parcels are waiting to be sorted.");
+    const OpResult process = service.processNext(none);
+    T1_CHECK(!process.ok && process.message == "There are no pending parcels to process.");
+    int routed = 5;
+    int held = 5;
+    T1_CHECK(service.sortAllIncoming(routed, held) == 0 && routed == 0 && held == 0);
+    T1_CHECK(service.listPending().count == 0 && service.pendingCount() == 0 && service.onHoldCount() == 0);
+    T1_CHECK(service.totalParcels() == 0 && service.archiveCount() == 0);
+    ArchiveEntry entry;
+    T1_CHECK(!service.latestArchiveEntry(entry));
+    checkInvariantsOf(service);
+}
+
+void testSortAndProcess() {
+    testRulesAndOrder();
+    testSortAndProcessOrder();
+    testFifoAndHold();
+    testCompleteProcessing();
+    testHoldAndRelease();
+    testEmptyCollections();
+}
+
 }  // namespace
 
 int runSelfTests() {
@@ -1495,6 +1772,8 @@ int runSelfTests() {
     testRegistration();
     beginSuite("Queries & sorting");
     testQueriesAndSorting();
+    beginSuite("Sort & process");
+    testSortAndProcess();
 
     cout << g_checks << " checks, " << g_failures << " failures\n";
 
