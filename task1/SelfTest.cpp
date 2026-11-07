@@ -3,6 +3,8 @@
 // function below and calls it from runSelfTests().
 #include "SelfTest.hpp"
 
+#include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -18,6 +20,8 @@
 #include "PriorityQueue.hpp"
 #include "Parcel.hpp"
 #include "ParcelRegistry.hpp"
+#include "ParcelService.hpp"
+#include "RecipientDirectory.hpp"
 #include "Sorting.hpp"
 #include "StatusRules.hpp"
 #include "StringUtil.hpp"
@@ -213,6 +217,12 @@ void testStringUtil() {
     T1_CHECK(hasForbiddenChars("a,b"));
     T1_CHECK(hasForbiddenChars("say \"hi\""));
     T1_CHECK(hasForbiddenChars("tab\there"));
+
+    string parts[5];
+    T1_CHECK(splitOnComma("a,b,c", parts, 5) == 3 && parts[0] == "a" && parts[2] == "c");
+    T1_CHECK(splitOnComma("a,,c,", parts, 5) == 4 && parts[1] == "" && parts[3] == "");
+    T1_CHECK(splitOnComma("", parts, 5) == 1 && parts[0] == "");
+    T1_CHECK(splitOnComma("1,2,3,4,5,6,7", parts, 5) == 7 && parts[4] == "5");   // true count, array not overrun
 
     T1_CHECK(padRight("ab", 5) == "ab   ");
     T1_CHECK(padRight("abcdef", 3) == "abcdef");
@@ -1048,6 +1058,273 @@ void testParcelRegistry() {
     }
 }
 
+// ---------------------------------------------------------------- RecipientDirectory
+RecipientRecord makeRecipient(const string& id, const string& name) {
+    const RecipientRecord record = {id, name, "STU9001", "Student", "x@example.edu"};
+    return record;
+}
+
+const char* const TEMP_RECIPIENT_FILE = "tests/outputs/selftest_recipients.csv";
+
+void testRecipientDirectory() {
+    RecipientDirectory dir;
+    T1_CHECK(dir.size() == 0 && dir.find("REC001") == nullptr);
+    T1_CHECK(dir.add(makeRecipient("rec001", "  Alicia   Tan ")).ok && dir.size() == 1);
+    const RecipientRecord* found = dir.find("REC001");
+    T1_CHECK(found != nullptr && found->recipientId == "REC001" && found->recipientName == "Alicia Tan");
+    T1_CHECK(dir.find("rec001") == found);                                       // find ignores case
+    T1_CHECK(dir.add(makeRecipient("R000000", "Lim Shu Ye")).ok && dir.size() == 2);   // brief-style ID
+    T1_CHECK(!dir.add(makeRecipient("REC001", "Someone Else")).ok && dir.size() == 2); // duplicate ID
+    T1_CHECK(!dir.add(makeRecipient("rec001", "Someone Else")).ok);                    // duplicate, other case
+    T1_CHECK(!dir.add(makeRecipient("R12", "Valid Name")).ok);                         // bad ID
+    T1_CHECK(!dir.add(makeRecipient("REC002", "J0hn")).ok);                            // bad name
+    RecipientRecord commaEmail = makeRecipient("REC003", "Valid Name");
+    commaEmail.contactEmail = "a,b@example.edu";
+    T1_CHECK(!dir.add(commaEmail).ok && dir.size() == 2);                              // comma would break the CSV
+
+    int visited = 0;
+    string order;
+    dir.forEach([&](const RecipientRecord& r) { ++visited; order += r.recipientId + ";"; });
+    T1_CHECK(visited == 2 && order == "REC001;R000000;");                              // list keeps insertion order
+
+    // Save and load round trip through a temporary file (never the real data file)
+    T1_CHECK(dir.saveToCsv(TEMP_RECIPIENT_FILE).ok);
+    RecipientDirectory loadedDir;
+    int loaded = 0;
+    int skipped = 0;
+    T1_CHECK(loadedDir.loadFromCsv(TEMP_RECIPIENT_FILE, loaded, skipped).ok && loaded == 2 && skipped == 0);
+    const RecipientRecord* again = loadedDir.find("R000000");
+    T1_CHECK(again != nullptr && again->recipientName == "Lim Shu Ye" && again->studentOrStaffId == "STU9001");
+
+    // Bad rows are skipped and counted; the header and blank lines are ignored
+    {
+        ofstream out(TEMP_RECIPIENT_FILE);
+        out << "recipientId,recipientName,studentOrStaffId,recipientType,contactEmail\r\n"
+            << "REC010,Good Name,STU1,Student,a@b.c\r\n"
+            << "\r\n"
+            << "REC011,Too,Few,Columns\r\n"
+            << "REC010,Duplicate Id,STU2,Student,a@b.c\r\n"
+            << "BAD,Bad Id,STU3,Student,a@b.c\r\n"
+            << "REC012,Another Good,STU4,Staff,\r\n";
+    }
+    T1_CHECK(loadedDir.loadFromCsv(TEMP_RECIPIENT_FILE, loaded, skipped).ok);
+    T1_CHECK(loaded == 2 && skipped == 3 && loadedDir.size() == 2 && loadedDir.find("REC012") != nullptr);
+    std::remove(TEMP_RECIPIENT_FILE);
+
+    // A missing file is not an error: the directory is just empty
+    T1_CHECK(loadedDir.loadFromCsv("tests/outputs/no_such_file.csv", loaded, skipped).ok);
+    T1_CHECK(loaded == 0 && skipped == 0 && loadedDir.size() == 0);
+    dir.clear();
+    T1_CHECK(dir.size() == 0 && dir.find("REC001") == nullptr);
+}
+
+// ---------------------------------------------------------------- Registration
+NewParcelInput makeInput(const string& recipientId, const string& name) {
+    NewParcelInput in;
+    in.recipientId = recipientId;
+    in.recipientName = name;
+    in.deliveryCompany = "DHL eCommerce";
+    in.type = ParcelType::Standard;
+    in.arrivalDateTime = "2025-01-04T10:00:00Z";
+    return in;
+}
+
+int countLines(const string& text) {
+    int lines = 1;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '\n') {
+            ++lines;
+        }
+    }
+    return lines;
+}
+
+void testRegistration() {
+    const Parcel* created = nullptr;
+
+    // A valid registration: fields cleaned and stored, in registry, intake queue and recent buffer
+    {
+        ParcelService service;
+        NewParcelInput in = makeInput("rec901", "  Tan   Ah Kow ");
+        in.parcelId = " p5000 ";
+        in.deliveryCompany = "  Pos   Laju ";
+        in.type = ParcelType::Fragile;
+        const OpResult result = service.registerParcel(in, created);
+        T1_CHECK(result.ok && created != nullptr);
+        T1_CHECK(created != nullptr && created->parcelId == "P5000" && created->recipientId == "REC901" &&
+                 created->recipientName == "Tan Ah Kow" && created->deliveryCompany == "Pos Laju" &&
+                 created->type == ParcelType::Fragile && created->arrivalDateTime == "2025-01-04T10:00:00Z");
+        T1_CHECK(created != nullptr && created->status == ParcelStatus::Received && created->route == Route::None &&
+                 isValidIsoUtc(created->lastUpdated));
+        T1_CHECK(service.totalParcels() == 1 && service.intakeCount() == 1 && service.findById("p5000") == created);
+        const ParcelList recent = service.recentRegistrations();
+        T1_CHECK(recent.count == 1 && recent.at(0) == created);
+    }
+
+    // Blank ID = generated: P1001, P1002, ... valid and unique; blank arrival = now
+    {
+        ParcelService service;
+        bool idsOk = true;
+        for (int i = 0; i < 5; ++i) {
+            NewParcelInput in = makeInput("REC901", "Tan Ah Kow");
+            in.arrivalDateTime = "";
+            idsOk = idsOk && service.registerParcel(in, created).ok && created != nullptr &&
+                    created->parcelId == formatParcelId(1001 + i) && validateParcelId(created->parcelId).ok &&
+                    isValidIsoUtc(created->arrivalDateTime);
+        }
+        T1_CHECK(idsOk && service.totalParcels() == 5);
+    }
+
+    // Both ID styles accepted by hand; ID counter skips existing IDs and ignores brief-style IDs
+    {
+        ParcelService service;
+        NewParcelInput in = makeInput("REC901", "Tan Ah Kow");
+        T1_CHECK(service.registerParcel(in, created).ok && created->parcelId == "P1001");   // auto
+        T1_CHECK(service.registerParcel(in, created).ok && created->parcelId == "P1002");   // auto
+        in.parcelId = "p1003";
+        T1_CHECK(service.registerParcel(in, created).ok && created->parcelId == "P1003");   // manual team style
+        in.parcelId = "P000001AA";
+        T1_CHECK(service.registerParcel(in, created).ok && created->parcelId == "P000001AA");   // brief style
+        in.parcelId = "";
+        T1_CHECK(service.registerParcel(in, created).ok && created->parcelId == "P1004");   // skipped P1003
+        in.parcelId = "P2000";
+        T1_CHECK(service.registerParcel(in, created).ok);                                   // jump ahead by hand
+        in.parcelId = "";
+        T1_CHECK(service.registerParcel(in, created).ok && created->parcelId == "P2001");   // max + 1
+        T1_CHECK(service.generateParcelId() == "P2002" && service.generateParcelId() == "P2002");   // next free, not consumed
+        in = makeInput("R000000", "Lim Shu Ye");                                            // brief-style recipient
+        T1_CHECK(service.registerParcel(in, created).ok && created->recipientId == "R000000");
+    }
+
+    // Duplicate Parcel IDs are rejected and nothing changes (also in another letter case)
+    {
+        ParcelService service;
+        NewParcelInput in = makeInput("REC901", "Tan Ah Kow");
+        in.parcelId = "P1500";
+        T1_CHECK(service.registerParcel(in, created).ok);
+        const Parcel* first = created;
+        T1_CHECK(!service.registerParcel(in, created).ok && created == nullptr);
+        in.parcelId = "p1500";
+        const OpResult duplicate = service.registerParcel(in, created);
+        T1_CHECK(!duplicate.ok && containsIgnoreCase(duplicate.message, "already registered"));
+        T1_CHECK(service.totalParcels() == 1 && service.intakeCount() == 1 && service.recentRegistrations().count == 1);
+        T1_CHECK(service.findById("P1500") == first);
+    }
+
+    // Missing information: every blank mandatory field is named in the message; nothing is created
+    {
+        ParcelService service;
+        NewParcelInput noRecipientId = makeInput("", "Tan Ah Kow");
+        NewParcelInput noName = makeInput("REC901", "   ");
+        NewParcelInput noCompany = makeInput("REC901", "Tan Ah Kow");
+        noCompany.deliveryCompany = "";
+        const OpResult a = service.registerParcel(noRecipientId, created);
+        const OpResult b = service.registerParcel(noName, created);
+        const OpResult c = service.registerParcel(noCompany, created);
+        T1_CHECK(!a.ok && containsIgnoreCase(a.message, "Missing information") && containsIgnoreCase(a.message, "Recipient ID"));
+        T1_CHECK(!b.ok && containsIgnoreCase(b.message, "Missing information") && containsIgnoreCase(b.message, "Recipient Name"));
+        T1_CHECK(!c.ok && containsIgnoreCase(c.message, "Missing information") && containsIgnoreCase(c.message, "Delivery Company"));
+        T1_CHECK(service.totalParcels() == 0 && service.intakeCount() == 0 && created == nullptr);
+    }
+
+    // Several problems at once give several lines; individual invalid fields are rejected
+    {
+        ParcelService service;
+        NewParcelInput bad = makeInput("BAD", "J0hn");
+        bad.parcelId = "X77";
+        bad.deliveryCompany = "D";
+        bad.arrivalDateTime = "yesterday";
+        const OpResult result = service.registerParcel(bad, created);
+        T1_CHECK(!result.ok && countLines(result.message) == 5);
+        NewParcelInput future = makeInput("REC901", "Tan Ah Kow");
+        future.arrivalDateTime = "2100-01-01T00:00:00Z";
+        const OpResult futureResult = service.registerParcel(future, created);
+        T1_CHECK(!futureResult.ok && containsIgnoreCase(futureResult.message, "future"));
+        future.arrivalDateTime = "2025/01/04 10:00";
+        T1_CHECK(!service.registerParcel(future, created).ok);
+        T1_CHECK(service.totalParcels() == 0);
+    }
+
+    // Workbook-style arrival time is accepted and stored in the canonical ISO form
+    {
+        ParcelService service;
+        NewParcelInput in = makeInput("REC901", "Tan Ah Kow");
+        in.arrivalDateTime = "2026-11-06 09:15";
+        T1_CHECK(service.registerParcel(in, created).ok && created->arrivalDateTime == "2026-11-06T09:15:00Z");
+    }
+
+    // No directory loaded: a Recipient ID must keep the same name (any letter case)
+    {
+        ParcelService service;
+        T1_CHECK(!service.hasRecipientDirectory());
+        T1_CHECK(service.registerParcel(makeInput("REC901", "Tan Ah Kow"), created).ok);
+        T1_CHECK(service.registerParcel(makeInput("REC901", "TAN AH KOW"), created).ok);
+        const OpResult clash = service.registerParcel(makeInput("REC901", "Lee Mei Ling"), created);
+        T1_CHECK(!clash.ok && containsIgnoreCase(clash.message, "REC901") && service.totalParcels() == 2);
+        T1_CHECK(service.registerParcel(makeInput("REC902", "Lee Mei Ling"), created).ok);   // other recipient: fine
+    }
+
+    // With the supplied 10-recipient directory loaded
+    {
+        ParcelService service;
+        int loaded = 0;
+        int skipped = 0;
+        T1_CHECK(service.loadRecipients(RECIPIENT_FILE_PATH, loaded, skipped).ok && loaded == 10 && skipped == 0);
+        T1_CHECK(service.hasRecipientDirectory() && service.findRecipient("rec001") != nullptr);
+        const OpResult unknown = service.registerParcel(makeInput("REC999", "Nobody Here"), created);
+        T1_CHECK(!unknown.ok && containsIgnoreCase(unknown.message, "not in the recipient directory"));
+        const OpResult wrongName = service.registerParcel(makeInput("REC001", "Alisha Tan"), created);
+        T1_CHECK(!wrongName.ok && containsIgnoreCase(wrongName.message, "Alicia Tan"));
+        const OpResult briefStyle = service.registerParcel(makeInput("R000000", "Lim Shu Ye"), created);
+        T1_CHECK(!briefStyle.ok && containsIgnoreCase(briefStyle.message, "not in the recipient directory"));
+        T1_CHECK(service.totalParcels() == 0);
+        T1_CHECK(service.registerParcel(makeInput("rec001", "ALICIA   TAN"), created).ok);   // other case: accepted
+        T1_CHECK(created != nullptr && created->recipientId == "REC001" && created->recipientName == "Alicia Tan");
+        T1_CHECK(service.loadBuiltInSamples() == 20 && service.totalParcels() == 21);        // samples fit the directory
+    }
+
+    // Built-in samples without a directory
+    {
+        ParcelService service;
+        T1_CHECK(service.loadBuiltInSamples() == 20 && service.totalParcels() == 20 && service.intakeCount() == 20);
+    }
+
+    // The recent buffer keeps the newest 10 after 25 registrations (oldest dropped); intake keeps all 25
+    {
+        ParcelService service;
+        for (int i = 0; i < 25; ++i) {
+            service.registerParcel(makeInput("REC901", "Tan Ah Kow"), created);
+        }
+        const ParcelList recent = service.recentRegistrations();
+        T1_CHECK(recent.count == RECENT_BUFFER_CAPACITY && service.intakeCount() == 25 && service.totalParcels() == 25);
+        T1_CHECK(recent.at(0)->parcelId == "P1016" && recent.at(9)->parcelId == "P1025");
+    }
+
+    // purgeFromRecent: oldest, middle, newest, a parcel that is not in the buffer
+    {
+        ParcelService service;
+        const Parcel* made[4];
+        for (int i = 0; i < 4; ++i) {
+            service.registerParcel(makeInput("REC901", "Tan Ah Kow"), created);
+            made[i] = created;
+        }
+        service.purgeFromRecent(const_cast<Parcel*>(made[0]));                   // oldest
+        const ParcelList afterOldest = service.recentRegistrations();
+        T1_CHECK(afterOldest.count == 3 && afterOldest.at(0) == made[1] && afterOldest.at(2) == made[3]);
+        service.purgeFromRecent(const_cast<Parcel*>(made[2]));                   // middle
+        const ParcelList afterMiddle = service.recentRegistrations();
+        T1_CHECK(afterMiddle.count == 2 && afterMiddle.at(0) == made[1] && afterMiddle.at(1) == made[3]);
+        service.purgeFromRecent(const_cast<Parcel*>(made[3]));                   // newest
+        const ParcelList afterNewest = service.recentRegistrations();
+        T1_CHECK(afterNewest.count == 1 && afterNewest.at(0) == made[1]);
+        Parcel stray;
+        service.purgeFromRecent(&stray);                                         // not in the buffer: no change
+        T1_CHECK(service.recentRegistrations().count == 1);
+        service.purgeFromRecent(const_cast<Parcel*>(made[1]));
+        T1_CHECK(service.recentRegistrations().count == 0 && service.totalParcels() == 4);   // registry untouched
+    }
+}
+
 }  // namespace
 
 int runSelfTests() {
@@ -1074,6 +1351,10 @@ int runSelfTests() {
     testMergeSort();
     beginSuite("ParcelRegistry");
     testParcelRegistry();
+    beginSuite("RecipientDirectory");
+    testRecipientDirectory();
+    beginSuite("Registration");
+    testRegistration();
 
     cout << g_checks << " checks, " << g_failures << " failures\n";
 

@@ -47,6 +47,10 @@ constexpr int PAGE_SIZE = 15;                   // rows per page in long listing
 // ---- Data files (relative to the working directory = project folder in VS) ---
 constexpr const char* DATA_FILE_PATH = "data/task1_parcels.csv";
 constexpr const char* SAMPLE_FILE_PATH = "data/task1_sample_parcels.csv";
+constexpr const char* RECIPIENT_FILE_PATH = "data/task1_recipients.csv";
+
+// ---- Generated Parcel IDs --------------------------------------------------------
+constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;   // the first auto-generated ID is P1001
 
 // ---- Known delivery companies (shown as a menu; "Other (type name)" is added by the menu) ---
 // The 10 companies of the team reference workbook. Other names such as SPX are typed under "Other".

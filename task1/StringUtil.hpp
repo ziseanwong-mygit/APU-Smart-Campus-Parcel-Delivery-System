@@ -33,6 +33,12 @@ bool isBlank(const string& s);
 // Returns: false for empty text, non-digits, or a value outside the int range (no exceptions).
 bool parseInt(const string& s, int& out);
 
+// Splits a CSV line at every comma (plain splitting: no quote handling, our fields never contain commas).
+// Params: line - the text; fields - receives the first maxFields pieces; maxFields - size of that array.
+// Returns: the TRUE number of pieces (an empty line gives 1 empty piece), so a caller can detect a wrong
+// column count even when it is larger than maxFields. Pieces are not trimmed.
+int splitOnComma(const string& line, string fields[], int maxFields);
+
 // True when the text contains ',' or '"' or a control character (these would break the CSV file).
 bool hasForbiddenChars(const string& s);
 
