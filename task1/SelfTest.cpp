@@ -15,7 +15,9 @@
 #include "DateTimeUtil.hpp"
 #include "LinkedQueue.hpp"
 #include "LinkedStack.hpp"
+#include "PriorityQueue.hpp"
 #include "Parcel.hpp"
+#include "Sorting.hpp"
 #include "StatusRules.hpp"
 #include "StringUtil.hpp"
 #include "Validator.hpp"
@@ -595,6 +597,263 @@ void testCircularQueue() {
     T1_CHECK(words.getAt(0, word) && word == "b" && words.getAt(1, word) && word == "c");
 }
 
+// ---------------------------------------------------------------- PriorityQueue
+// Tiny pseudo-random generator (fixed seed => the same numbers on every run and every compiler).
+class Lcg {
+public:
+    explicit Lcg(unsigned seed) : m_state(seed) {}
+    int next(int range) {
+        m_state = m_state * 1664525u + 1013904223u;
+        return static_cast<int>((m_state >> 8) % static_cast<unsigned>(range));
+    }
+
+private:
+    unsigned m_state;
+};
+
+bool smallerFirst(const int& a, const int& b) { return a < b; }
+bool largerFirst(const int& a, const int& b) { return a > b; }
+
+struct Job {
+    int level;
+    int seq;
+};
+bool operator==(const Job& a, const Job& b) { return a.level == b.level && a.seq == b.seq; }
+// Lower level first; inside a level, lower seq first (a total order, like the parcel comparator).
+bool jobHigher(const Job& a, const Job& b) {
+    return a.level != b.level ? a.level < b.level : a.seq < b.seq;
+}
+
+// Extracts everything and checks the values come out in non-decreasing (or non-increasing) order.
+bool extractsInOrder(PriorityQueue<int>& pq, bool ascending, int expectedCount) {
+    int previous = 0;
+    int value = 0;
+    int count = 0;
+    while (pq.extractTop(value)) {
+        if (count > 0 && (ascending ? value < previous : value > previous)) {
+            return false;
+        }
+        previous = value;
+        ++count;
+    }
+    return count == expectedCount && pq.isEmpty();
+}
+
+// Empties the queue and checks that it held exactly expected[0..n-1] in that order.
+bool drainEquals(PriorityQueue<int>& pq, const int* expected, int n) {
+    int value = 0;
+    for (int i = 0; i < n; ++i) {
+        if (!pq.extractTop(value) || value != expected[i]) {
+            return false;
+        }
+    }
+    return pq.isEmpty();
+}
+
+void fillSeven(PriorityQueue<int>& pq) {
+    const int values[] = {5, 3, 8, 1, 9, 2, 7};
+    for (int i = 0; i < 7; ++i) {
+        pq.insert(values[i]);
+    }
+}
+
+void testPriorityQueue() {
+    Lcg random(12345);
+    int out = -7;
+
+    // 1000 random values come out sorted, with and without many duplicates.
+    PriorityQueue<int> pq(smallerFirst);
+    for (int i = 0; i < 1000; ++i) {
+        T1_CHECK(pq.insert(random.next(100000)));
+    }
+    T1_CHECK(pq.size() == 1000 && !pq.isEmpty());
+    T1_CHECK(extractsInOrder(pq, true, 1000));
+    for (int i = 0; i < 1000; ++i) {
+        pq.insert(random.next(10));
+    }
+    T1_CHECK(extractsInOrder(pq, true, 1000));
+
+    // The comparator really drives the order: larger-first gives the reverse.
+    PriorityQueue<int> maxFirst(largerFirst);
+    for (int i = 0; i < 500; ++i) {
+        maxFirst.insert(random.next(1000));
+    }
+    T1_CHECK(extractsInOrder(maxFirst, false, 500));
+
+    // A struct with a two-part comparator: equal levels come out in seq order.
+    PriorityQueue<Job> jobs(jobHigher);
+    for (int seq = 0; seq < 60; ++seq) {
+        const Job job = {random.next(3), seq};
+        jobs.insert(job);
+    }
+    Job previousJob = {-1, -1};
+    Job job = {0, 0};
+    bool jobsOrdered = true;
+    int jobCount = 0;
+    while (jobs.extractTop(job)) {
+        if (jobCount > 0 && !jobHigher(previousJob, job)) {
+            jobsOrdered = false;   // each job must be strictly after the previous one
+        }
+        previousJob = job;
+        ++jobCount;
+    }
+    T1_CHECK(jobsOrdered && jobCount == 60);
+
+    // peekTop does not remove; extractTop and peekTop on an empty queue fail without touching out.
+    PriorityQueue<int> small(smallerFirst, 2);   // initial capacity 2: growth is exercised below
+    out = -7;
+    T1_CHECK(!small.extractTop(out) && !small.peekTop(out) && out == -7);
+    small.insert(4);
+    small.insert(2);
+    T1_CHECK(small.peekTop(out) && out == 2 && small.size() == 2);
+    for (int i = 0; i < 50; ++i) {
+        T1_CHECK(small.insert(random.next(1000)));   // grows from 2 to 64 slots
+    }
+    T1_CHECK(small.size() == 52 && extractsInOrder(small, true, 52));
+
+    // clear then reuse
+    small.insert(1);
+    small.insert(2);
+    small.clear();
+    T1_CHECK(small.isEmpty() && small.size() == 0 && !small.peekTop(out));
+    small.insert(9);
+    small.insert(3);
+    T1_CHECK(small.peekTop(out) && out == 3 && small.size() == 2);
+
+    // remove: top, a middle element, the largest, the only element, a missing value
+    PriorityQueue<int> r(smallerFirst);
+    const int withoutTop[] = {2, 3, 5, 7, 8, 9};
+    fillSeven(r);
+    T1_CHECK(r.remove(1) && r.size() == 6 && drainEquals(r, withoutTop, 6));
+    const int withoutMiddle[] = {1, 2, 3, 7, 8, 9};
+    fillSeven(r);
+    T1_CHECK(r.remove(5) && drainEquals(r, withoutMiddle, 6));
+    const int withoutLargest[] = {1, 2, 3, 5, 7, 8};
+    fillSeven(r);
+    T1_CHECK(r.remove(9) && drainEquals(r, withoutLargest, 6));
+    r.insert(42);
+    T1_CHECK(r.remove(42) && r.isEmpty() && !r.peekTop(out));
+    T1_CHECK(r.insert(6) && r.peekTop(out) && out == 6);                    // still works afterwards
+    r.clear();
+    fillSeven(r);
+    T1_CHECK(!r.remove(99) && r.size() == 7 && r.contains(8) && !r.contains(99));
+    r.clear();
+
+    // A removal that REQUIRES the sift-up repair. Inserting 1,4,2,5,6,7,3 gives the heap array
+    // [1,4,2,5,6,7,3]. Removing 5 moves the last element (3) into 5's slot, under the parent 4; since
+    // 3 < 4 it must move UP. Without the sift-up the order would come out as 1,2,4,3,6,7.
+    const int siftUpInput[] = {1, 4, 2, 5, 6, 7, 3};
+    const int afterSiftUpRemove[] = {1, 2, 3, 4, 6, 7};
+    for (int i = 0; i < 7; ++i) {
+        r.insert(siftUpInput[i]);
+    }
+    T1_CHECK(r.remove(5) && drainEquals(r, afterSiftUpRemove, 6));
+
+    // Many removals: every second value is removed (this exercises both sift-up and sift-down repairs);
+    // the rest must still come out in order and the removed ones must be gone.
+    PriorityQueue<int> many(smallerFirst);
+    for (int i = 0; i < 200; ++i) {
+        many.insert((i * 7919) % 10007);   // 200 distinct values in scrambled order
+    }
+    bool removedOk = true;
+    for (int i = 0; i < 200; i += 2) {
+        const int value = (i * 7919) % 10007;
+        removedOk = removedOk && many.remove(value) && !many.contains(value);
+    }
+    T1_CHECK(removedOk && many.size() == 100 && extractsInOrder(many, true, 100));
+
+    // toSortedArray: right order, and the queue itself is unchanged
+    PriorityQueue<int> t(smallerFirst);
+    fillSeven(t);
+    int count = 0;
+    int* sorted = t.toSortedArray(count);
+    const int expectedAll[] = {1, 2, 3, 5, 7, 8, 9};
+    bool sameArray = sorted != nullptr && count == 7;
+    for (int i = 0; sameArray && i < 7; ++i) {
+        sameArray = sorted[i] == expectedAll[i];
+    }
+    T1_CHECK(sameArray);
+    delete[] sorted;
+    T1_CHECK(t.size() == 7 && t.peekTop(out) && out == 1);
+    T1_CHECK(drainEquals(t, expectedAll, 7));                                // same extraction order as before
+    count = 99;
+    T1_CHECK(t.toSortedArray(count) == nullptr && count == 0);               // empty queue
+}
+
+// ---------------------------------------------------------------- MergeSort
+struct KeyedItem {
+    int key;
+    int originalIndex;
+};
+bool lessByKey(const KeyedItem& a, const KeyedItem& b) { return a.key < b.key; }
+
+void testMergeSort() {
+    Lcg random(777);
+    int sample[5] = {3, 1, 2, 5, 4};
+
+    // empty and single-element inputs, nullptr
+    mergeSort<int>(nullptr, 0, smallerFirst);
+    mergeSort<int>(nullptr, 5, smallerFirst);
+    mergeSort(sample, 0, smallerFirst);
+    mergeSort(sample, 1, smallerFirst);
+    T1_CHECK(sample[0] == 3 && sample[1] == 1);   // untouched
+    T1_CHECK(isSorted(sample, 0, smallerFirst) && isSorted(sample, 1, smallerFirst));
+    T1_CHECK(!isSorted(sample, 5, smallerFirst));
+
+    mergeSort(sample, 5, smallerFirst);
+    T1_CHECK(isSorted(sample, 5, smallerFirst) && sample[0] == 1 && sample[4] == 5);
+
+    int sortedInput[10];
+    int reversed[10];
+    int allEqual[10];
+    for (int i = 0; i < 10; ++i) {
+        sortedInput[i] = i;
+        reversed[i] = 9 - i;
+        allEqual[i] = 7;
+    }
+    mergeSort(sortedInput, 10, smallerFirst);
+    mergeSort(reversed, 10, smallerFirst);
+    mergeSort(allEqual, 10, smallerFirst);
+    bool expected = true;
+    for (int i = 0; i < 10; ++i) {
+        expected = expected && sortedInput[i] == i && reversed[i] == i && allEqual[i] == 7;
+    }
+    T1_CHECK(expected);
+
+    // 500 random values: sorted, and the same values (compare sums) - nothing lost or invented
+    int randomValues[500];
+    long sumBefore = 0;
+    for (int i = 0; i < 500; ++i) {
+        randomValues[i] = random.next(1000);
+        sumBefore += randomValues[i];
+    }
+    mergeSort(randomValues, 500, smallerFirst);
+    long sumAfter = 0;
+    for (int i = 0; i < 500; ++i) {
+        sumAfter += randomValues[i];
+    }
+    T1_CHECK(isSorted(randomValues, 500, smallerFirst) && sumBefore == sumAfter);
+
+    int descending[6] = {4, 9, 1, 7, 3, 8};
+    mergeSort(descending, 6, largerFirst);
+    T1_CHECK(isSorted(descending, 6, largerFirst) && descending[0] == 9 && descending[5] == 1);
+
+    // Stability: sort by key only; items with equal keys must keep their original index order.
+    KeyedItem items[300];
+    for (int i = 0; i < 300; ++i) {
+        items[i].key = random.next(5);
+        items[i].originalIndex = i;
+    }
+    mergeSort(items, 300, lessByKey);
+    bool stable = isSorted(items, 300, lessByKey);
+    for (int i = 1; i < 300; ++i) {
+        if (items[i].key == items[i - 1].key && items[i].originalIndex < items[i - 1].originalIndex) {
+            stable = false;
+        }
+    }
+    T1_CHECK(stable);
+}
+
 }  // namespace
 
 int runSelfTests() {
@@ -615,6 +874,10 @@ int runSelfTests() {
     testLinkedStack();
     beginSuite("CircularQueue");
     testCircularQueue();
+    beginSuite("PriorityQueue");
+    testPriorityQueue();
+    beginSuite("MergeSort");
+    testMergeSort();
 
     cout << g_checks << " checks, " << g_failures << " failures\n";
 
