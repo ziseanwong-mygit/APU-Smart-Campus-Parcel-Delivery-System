@@ -36,6 +36,21 @@ struct NewParcelInput {
     string arrivalDateTime;   // blank => now (UTC); also accepts "YYYY-MM-DD hh:mm[:ss]"
 };
 
+// What staff want to change on a parcel. Only the fields whose set... flag is true are touched; the
+// other fields are ignored. The Parcel ID can never be edited.
+struct ParcelEdit {
+    bool setName = false;
+    bool setRecipientId = false;
+    bool setCompany = false;
+    bool setType = false;
+    bool setArrival = false;
+    string name;
+    string recipientId;
+    string company;
+    ParcelType type = ParcelType::Standard;
+    string arrival;   // also accepts "YYYY-MM-DD hh:mm[:ss]"
+};
+
 class ParcelService {
 public:
     ParcelService();
@@ -105,6 +120,41 @@ public:
     OpResult holdParcel(const string& parcelId, const string& reason);
     OpResult releaseHold(const string& parcelId);
 
+    // ---- update or remove records (R4, O4, O5). The status verbs below go through transitionTo, so each
+    // success returns the O4 text "Parcel X: old -> new" and a final status is archived.
+
+    // Changes the details of a parcel that is Received, Pending or On Hold. Everything is validated first
+    // and applied only if it is all valid (nothing is half-changed). A changed recipient is checked like at
+    // registration (against the directory, or against the other parcels of that recipient). If a Pending
+    // parcel's type or arrival time changes, it is taken out of the heap and put back so its priority is
+    // recomputed. Asking for no actual change succeeds with the message "No changes ...".
+    OpResult updateParcelDetails(const string& parcelId, const ParcelEdit& edit);
+
+    // Ready for Collection or Out for Delivery -> Collected ("collected" also means delivered). Note optional.
+    OpResult markCollected(const string& parcelId, const string& note);
+    // Ready / Out for Delivery / Processing / On Hold -> Returned. Reason required.
+    OpResult markReturned(const string& parcelId, const string& reason);
+    // Any parcel that is not finished -> Cancelled. Reason required.
+    OpResult cancelParcel(const string& parcelId, const string& reason);
+    // Any parcel that is not finished -> Missing. Note required.
+    OpResult reportMissing(const string& parcelId, const string& note);
+
+    // Hard delete, only for a Received parcel (mistaken entry) or a Cancelled one (clean-up). The parcel
+    // leaves the registry, the intake queue and the recent buffer; its archive entry stays (a copy).
+    OpResult removeRecord(const string& parcelId);
+    // Success if removeRecord would be allowed for this parcel, otherwise the reason (including "not found").
+    // The menu asks this BEFORE it asks for a confirmation. Changes nothing.
+    OpResult canRemove(const string& parcelId) const;
+
+    // ---- reports (O5)
+    // The completed-records history copied into a new[] array, MOST RECENT FIRST (the caller delete[]s it).
+    // Returns the number of entries (0 and outArray = nullptr when empty). The stack is walked with
+    // forEachTopDown, which pops and restores it, so this is not const. O(n).
+    int getArchiveEntries(ArchiveEntry*& outArray);
+    ParcelList processedParcels() const;   // Ready for Collection or Out for Delivery (waiting for hand-over)
+    ParcelList completedParcels() const;   // Collected, Returned, Missing, Cancelled; newest update first
+    void statusCounts(int counts[PARCEL_STATUS_COUNT]) const;   // counts[i] = parcels in status number i
+
     int pendingCount() const;   // parcels in the priority heap
     int onHoldCount() const;    // parcels with status On Hold (scans the registry, O(n))
     int archiveCount() const;   // records on the completed-records stack
@@ -114,7 +164,7 @@ public:
 
     // Self-check of the invariants of DESIGN.md section 6: every Received parcel is in the intake queue
     // exactly as often as the queue says, every Pending parcel is in the heap, no other parcel is in either,
-    // and there is one archive entry per terminal parcel (valid while no record has been deleted).
+    // and the archive holds one entry per finished parcel plus one per deleted Cancelled record.
     // On failure `problem` says what is wrong. O(n^2) - meant for tests, not for the menu.
     bool checkInvariants(string& problem) const;
 
@@ -138,6 +188,7 @@ private:
     CircularQueue<Parcel*> m_recentRegistrations;
     RecipientDirectory m_recipients;
     long m_nextIdNumber;   // the next number generateParcelId will try
+    int m_removedRecords;  // Cancelled records deleted by removeRecord (their archive entries remain)
 
     // THE ONLY CODE THAT ASSIGNS Parcel::status. Checks the status rules, moves the parcel out of the
     // structure it leaves and into the one it enters, stamps lastUpdated, records `note` in the remarks,
@@ -148,7 +199,15 @@ private:
 
     Parcel* findMutable(const string& parcelId) const;   // registry lookup by (normalised) ID
 
-    OpResult checkRecipient(const string& recipientId, const string& name) const;
+    // Writes the already-validated `updated` values into `parcel`, keeping the heap correct (see
+    // updateParcelDetails). `changed` names the fields that differ, for the success message.
+    OpResult applyEdit(Parcel& parcel, const Parcel& updated, const string& changed);
+
+    static string notFoundMessage(const string& parcelId);   // "No parcel found with ID X."
+
+    // Recipient check shared by registration and editing. `skip` is a parcel to leave out of the
+    // consistency scan (the parcel being edited must not clash with its own old values).
+    OpResult checkRecipient(const string& recipientId, const string& name, const Parcel* skip = nullptr) const;
     void noteIdUsed(const string& id);
 };
 

@@ -35,11 +35,11 @@ string appendRemark(const string& existing, const string& note) {
     return note.substr(0, MAX_REMARKS_LEN);
 }
 
-string notFoundMessage(const string& id) {
-    return "No parcel found with ID " + id + ".";
-}
-
 }  // namespace
+
+string ParcelService::notFoundMessage(const string& parcelId) {
+    return "No parcel found with ID " + normalizeParcelId(parcelId) + ".";
+}
 
 Parcel* ParcelService::findMutable(const string& parcelId) const {
     return m_registry.find(normalizeParcelId(parcelId));
@@ -181,7 +181,7 @@ OpResult ParcelService::processNext(const Parcel*& selected) {
 OpResult ParcelService::completeProcessing(const string& parcelId, const string& handlingNote) {
     Parcel* parcel = findMutable(parcelId);
     if (parcel == nullptr) {
-        return OpResult::fail(notFoundMessage(normalizeParcelId(parcelId)));
+        return OpResult::fail(notFoundMessage(parcelId));
     }
     const string name = "Parcel " + parcel->parcelId;
     if (isTerminal(parcel->status)) {
@@ -219,7 +219,7 @@ OpResult ParcelService::completeProcessing(const string& parcelId, const string&
 OpResult ParcelService::holdParcel(const string& parcelId, const string& reason) {
     Parcel* parcel = findMutable(parcelId);
     if (parcel == nullptr) {
-        return OpResult::fail(notFoundMessage(normalizeParcelId(parcelId)));
+        return OpResult::fail(notFoundMessage(parcelId));
     }
     if (parcel->status != ParcelStatus::Pending && parcel->status != ParcelStatus::Processing) {
         return OpResult::fail("Parcel " + parcel->parcelId + " is " + toDisplay(parcel->status) +
@@ -244,7 +244,7 @@ OpResult ParcelService::holdParcel(const string& parcelId, const string& reason)
 OpResult ParcelService::releaseHold(const string& parcelId) {
     Parcel* parcel = findMutable(parcelId);
     if (parcel == nullptr) {
-        return OpResult::fail(notFoundMessage(normalizeParcelId(parcelId)));
+        return OpResult::fail(notFoundMessage(parcelId));
     }
     if (parcel->status != ParcelStatus::OnHold) {
         return OpResult::fail("Parcel " + parcel->parcelId + " is " + toDisplay(parcel->status) + ", not On Hold.");
@@ -308,9 +308,9 @@ bool ParcelService::checkInvariants(string& problem) const {
     } else if (pending != m_processingQueue.size()) {
         problem = "The priority heap holds " + to_string(m_processingQueue.size()) + " parcels but " +
                   to_string(pending) + " are Pending";
-    } else if (terminal != m_archive.size()) {
-        problem = "The archive holds " + to_string(m_archive.size()) + " records but " +
-                  to_string(terminal) + " parcels are in a final status";
+    } else if (terminal + m_removedRecords != m_archive.size()) {
+        problem = "The archive holds " + to_string(m_archive.size()) + " records but " + to_string(terminal) +
+                  " parcels are in a final status and " + to_string(m_removedRecords) + " records were deleted";
     } else {
         return true;
     }

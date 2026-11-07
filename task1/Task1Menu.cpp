@@ -10,6 +10,7 @@
 #include "ParcelSort.hpp"
 #include "StringUtil.hpp"
 #include "Task1Menu.hpp"
+#include "Task1MenuMaintain.hpp"
 #include "Task1MenuProcess.hpp"
 #include "Validator.hpp"
 using namespace std;
@@ -419,6 +420,10 @@ void runMainMenu() {
             runLocateMenu(service);
         } else if (choice == 3) {
             runProcessMenu(service);
+        } else if (choice == 4) {
+            runMaintainMenu(service);
+        } else if (choice == 5) {
+            runReportsMenu(service);
         } else if (choice == 6) {
             runDataMenu(service);
         } else {

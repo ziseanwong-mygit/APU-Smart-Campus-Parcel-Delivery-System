@@ -160,6 +160,32 @@ void printPendingList(const ParcelList& pending) {
     cout << rule(widths, 7) << "\n";
 }
 
+void printArchiveTable(const ArchiveEntry* entries, int count) {
+    const size_t widths[] = {3, 9, 12, 20, 40};
+    const string header[] = {"#", "Parcel ID", "Final status", "Recorded at", "Note"};
+    cout << "COMPLETED / RETURNED / MISSING / CANCELLED RECORDS (most recent first)\n" << rule(widths, 5) << "\n"
+         << tableRow(header, widths, 5) << "\n" << rule(widths, 5) << "\n";
+    for (int i = 0; i < count; ++i) {
+        const string row[] = {to_string(i + 1), entries[i].parcelId, toDisplay(entries[i].finalStatus),
+                              entries[i].timestamp, entries[i].note.empty() ? "-" : entries[i].note};
+        cout << tableRow(row, widths, 5) << "\n";
+    }
+    cout << rule(widths, 5) << "\n";
+}
+
+void printStatusSummary(const int counts[PARCEL_STATUS_COUNT], int total) {
+    const size_t widths[] = {22, 7};
+    const string header[] = {"Status", "Parcels"};
+    cout << "PARCELS BY STATUS\n" << rule(widths, 2) << "\n" << tableRow(header, widths, 2) << "\n"
+         << rule(widths, 2) << "\n";
+    for (int i = 0; i < PARCEL_STATUS_COUNT; ++i) {
+        const string row[] = {toDisplay(static_cast<ParcelStatus>(i)), to_string(counts[i])};
+        cout << tableRow(row, widths, 2) << "\n";
+    }
+    const string totalRow[] = {"Total", to_string(total)};
+    cout << rule(widths, 2) << "\n" << tableRow(totalRow, widths, 2) << "\n" << rule(widths, 2) << "\n";
+}
+
 void printRecentRegistrations(const ParcelList& recent) {
     if (recent.count == 0) {
         printInfo("No parcels have been registered yet.");

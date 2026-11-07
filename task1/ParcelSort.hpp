@@ -19,6 +19,9 @@ bool lessByName(Parcel* const& a, Parcel* const& b);      // recipient name igno
 bool lessByCompany(Parcel* const& a, Parcel* const& b);   // delivery company ignoring case, then ID
 bool lessByStatus(Parcel* const& a, Parcel* const& b);    // status in enum order (Received ... OnHold), then ID
 
+// For the completed-records report: the most recently updated parcel comes first, then by ID.
+bool lessByNewestUpdate(Parcel* const& a, Parcel* const& b);
+
 enum class SortKey { Arrival, ParcelId, RecipientName, Company, Status };
 
 // Sorts the list in place by the chosen key. Only the pointers move; no parcel is touched.

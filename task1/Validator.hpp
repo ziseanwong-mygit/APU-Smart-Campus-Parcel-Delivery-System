@@ -41,6 +41,7 @@ OpResult validateArrival(const string& value);
 // Same character and length rules as remarks.
 OpResult validateReason(const string& value);          // label "Reason"
 OpResult validateHandlingNote(const string& value);    // label "Handling note"
+OpResult validateNote(const string& value);            // label "Note"
 
 OpResult validateRemarks(const string& value);        // optional: blank is OK, max 80 chars
 

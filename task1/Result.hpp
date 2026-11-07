@@ -23,4 +23,16 @@ struct OpResult {
     }
 };
 
+// Adds the message of a failed result to `errors`, one problem per line. A successful result adds
+// nothing. Used to collect ALL the problems of an input before reporting them.
+inline void appendError(string& errors, const OpResult& result) {
+    if (result.ok) {
+        return;
+    }
+    if (!errors.empty()) {
+        errors += "\n";
+    }
+    errors += result.message;
+}
+
 }  // namespace task1

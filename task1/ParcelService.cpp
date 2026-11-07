@@ -5,6 +5,9 @@
 #include "Config.hpp"
 #include "DateTimeUtil.hpp"
 #include "ParcelRules.hpp"
+#include "ParcelSort.hpp"
+#include "Sorting.hpp"
+#include "StatusRules.hpp"
 #include "StringUtil.hpp"
 #include "Validator.hpp"
 using namespace std;
@@ -12,17 +15,6 @@ using namespace std;
 namespace task1 {
 
 namespace {
-
-// Adds one problem to the error text (one problem per line).
-void appendError(string& errors, const OpResult& result) {
-    if (result.ok) {
-        return;
-    }
-    if (!errors.empty()) {
-        errors += "\n";
-    }
-    errors += result.message;
-}
 
 // Checks every field and collects ALL problems, so staff see everything wrong in one go.
 // A blank Parcel ID or arrival time is allowed: the service fills them in.
@@ -100,7 +92,8 @@ ParcelService::ParcelService()
     : m_registry(HASH_INITIAL_BUCKETS),
       m_processingQueue(&higherPriority),
       m_recentRegistrations(RECENT_BUFFER_CAPACITY),
-      m_nextIdNumber(FIRST_GENERATED_PARCEL_NUMBER) {}
+      m_nextIdNumber(FIRST_GENERATED_PARCEL_NUMBER),
+      m_removedRecords(0) {}
 
 // ---------------------------------------------------------------- registration (R1, O1)
 //
@@ -153,7 +146,7 @@ OpResult ParcelService::registerParcel(const NewParcelInput& in, const Parcel*& 
     return OpResult::success("Parcel " + id + " registered");
 }
 
-OpResult ParcelService::checkRecipient(const string& recipientId, const string& name) const {
+OpResult ParcelService::checkRecipient(const string& recipientId, const string& name, const Parcel* skip) const {
     if (m_recipients.size() > 0) {
         const RecipientRecord* record = m_recipients.find(recipientId);
         if (record == nullptr) {
@@ -170,7 +163,8 @@ OpResult ParcelService::checkRecipient(const string& recipientId, const string& 
     const ParcelList all = m_registry.snapshot();
     for (int i = 0; i < all.count; ++i) {
         const Parcel* other = all.at(i);
-        if (equalsIgnoreCase(other->recipientId, recipientId) && !equalsIgnoreCase(other->recipientName, name)) {
+        if (other != skip && equalsIgnoreCase(other->recipientId, recipientId) &&
+            !equalsIgnoreCase(other->recipientName, name)) {
             return OpResult::fail("Recipient " + recipientId + " is already registered as '" +
                                   other->recipientName + "', not '" + name + "'");
         }
@@ -239,6 +233,42 @@ ParcelList ParcelService::filterByStatus(ParcelStatus status) const {
 
 ParcelList ParcelService::filterByType(ParcelType type) const {
     return collectMatching(m_registry.snapshot(), [&](const Parcel& p) { return p.type == type; });
+}
+
+// ---------------------------------------------------------------- reports (O5)
+ParcelList ParcelService::processedParcels() const {
+    return collectMatching(m_registry.snapshot(), [](const Parcel& p) {
+        return p.status == ParcelStatus::ReadyForCollection || p.status == ParcelStatus::OutForDelivery;
+    });
+}
+
+ParcelList ParcelService::completedParcels() const {
+    ParcelList list = collectMatching(m_registry.snapshot(), [](const Parcel& p) { return isTerminal(p.status); });
+    mergeSort(list.items, list.count, lessByNewestUpdate);   // newest first
+    return list;
+}
+
+void ParcelService::statusCounts(int counts[PARCEL_STATUS_COUNT]) const {
+    for (int i = 0; i < PARCEL_STATUS_COUNT; ++i) {
+        counts[i] = 0;
+    }
+    const ParcelList all = m_registry.snapshot();
+    for (int i = 0; i < all.count; ++i) {
+        ++counts[static_cast<int>(all.at(i)->status)];
+    }
+}
+
+int ParcelService::getArchiveEntries(ArchiveEntry*& outArray) {
+    outArray = nullptr;
+    const int count = m_archive.size();
+    if (count == 0) {
+        return 0;
+    }
+    outArray = new ArchiveEntry[count];
+    int next = 0;
+    // forEachTopDown visits the stack from the top (newest) down, so the array is most recent first.
+    forEachTopDown(m_archive, [&](const ArchiveEntry& entry) { outArray[next++] = entry; });
+    return count;
 }
 
 ParcelList ParcelService::recentRegistrations() const {

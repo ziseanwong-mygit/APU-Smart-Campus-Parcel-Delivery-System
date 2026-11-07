@@ -42,6 +42,11 @@ bool lessByStatus(Parcel* const& a, Parcel* const& b) {
     return decide(static_cast<int>(a->status) - static_cast<int>(b->status), a, b);
 }
 
+bool lessByNewestUpdate(Parcel* const& a, Parcel* const& b) {
+    // compareIso(b, a) < 0 means b is EARLIER than a, i.e. a is newer and must come first.
+    return decide(compareIso(b->lastUpdated, a->lastUpdated), a, b);
+}
+
 void sortParcels(ParcelList& list, SortKey key, bool ascending) {
     switch (key) {
         case SortKey::Arrival:       mergeSort(list.items, list.count, lessByArrival); break;

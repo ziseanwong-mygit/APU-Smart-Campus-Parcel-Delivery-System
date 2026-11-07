@@ -37,6 +37,14 @@ void printSelectedForProcessing(const Parcel& parcel);
 // Output O2: the pending parcels, numbered in processing order, with priority level and route.
 void printPendingList(const ParcelList& pending);
 
+// ---- records and reports (O5) ----
+// The completed-records history (final status, time, note), exactly in the order given: the service
+// returns it most recent first.
+void printArchiveTable(const ArchiveEntry* entries, int count);
+
+// How many parcels are in each status (counts is indexed by the status number), plus the total.
+void printStatusSummary(const int counts[PARCEL_STATUS_COUNT], int total);
+
 // Compact table of recent registrations. `recent` is oldest first (as the service returns it); the
 // table shows the NEWEST first.
 void printRecentRegistrations(const ParcelList& recent);

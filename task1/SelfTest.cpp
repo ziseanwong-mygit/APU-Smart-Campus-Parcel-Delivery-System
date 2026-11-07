@@ -1740,6 +1740,446 @@ void testSortAndProcess() {
     testEmptyCollections();
 }
 
+// ---------------------------------------------------------------- Update & remove
+// Registers one parcel and moves it to `wanted` through the public operations. The intake queue and the heap
+// must be empty when this is called, so that this parcel is the one that gets sorted and processed.
+// (A Large parcel ends as Out for Delivery instead of Ready for Collection.)
+const Parcel* makeParcelIn(ParcelService& service, ParcelStatus wanted, ParcelType type = ParcelType::Standard) {
+    const Parcel* parcel = registerTyped(service, type, "2025-01-04T08:00:00Z");
+    if (parcel == nullptr || wanted == ParcelStatus::Received) {
+        return parcel;
+    }
+    const string id = parcel->parcelId;
+    service.sortNextIncoming(Route::None, "");
+    if (wanted == ParcelStatus::Pending) {
+        return parcel;
+    }
+    if (wanted == ParcelStatus::OnHold) {
+        service.holdParcel(id, "Checking");
+        return parcel;
+    }
+    const Parcel* selected = nullptr;
+    service.processNext(selected);
+    if (wanted == ParcelStatus::Processing) {
+        return parcel;
+    }
+    service.completeProcessing(id, "Done");
+    if (wanted == ParcelStatus::Collected) {
+        service.markCollected(id, "");
+    } else if (wanted == ParcelStatus::Returned) {
+        service.markReturned(id, "Refused");
+    } else if (wanted == ParcelStatus::Missing) {
+        service.reportMissing(id, "Not found");
+    } else if (wanted == ParcelStatus::Cancelled) {
+        service.cancelParcel(id, "Duplicate");
+    }
+    return parcel;   // Ready for Collection / Out for Delivery need nothing more
+}
+
+void testUpdateDetails() {
+    // Allowed while Received, Pending or On Hold
+    const ParcelStatus editable[] = {ParcelStatus::Received, ParcelStatus::Pending, ParcelStatus::OnHold};
+    for (int i = 0; i < 3; ++i) {
+        ParcelService service;
+        const Parcel* parcel = makeParcelIn(service, editable[i]);
+        ParcelEdit edit;
+        edit.setName = true;
+        edit.name = "  Sam   Lee ";
+        edit.setCompany = true;
+        edit.company = "GDEX";
+        const OpResult result = service.updateParcelDetails(parcel->parcelId, edit);
+        T1_CHECK(result.ok && containsIgnoreCase(result.message, "name") && containsIgnoreCase(result.message, "company"));
+        T1_CHECK(parcel->recipientName == "Sam Lee" && parcel->deliveryCompany == "GDEX" && parcel->status == editable[i]);
+        checkInvariantsOf(service);
+    }
+    // Refused once the parcel is being processed or is finished
+    const ParcelStatus locked[] = {ParcelStatus::Processing, ParcelStatus::ReadyForCollection, ParcelStatus::Collected};
+    for (int i = 0; i < 3; ++i) {
+        ParcelService service;
+        const Parcel* parcel = makeParcelIn(service, locked[i]);
+        ParcelEdit edit;
+        edit.setCompany = true;
+        edit.company = "GDEX";
+        const OpResult result = service.updateParcelDetails(parcel->parcelId, edit);
+        T1_CHECK(!result.ok && containsIgnoreCase(result.message, "can only be edited"));
+        T1_CHECK(parcel->deliveryCompany == "DHL eCommerce");
+        checkInvariantsOf(service);
+    }
+
+    // A Pending parcel whose type or arrival changes is put back into the heap at its new position
+    {
+        ParcelService service;
+        registerTyped(service, ParcelType::Standard, "2025-01-04T08:00:00Z");   // P1001, older
+        registerTyped(service, ParcelType::Fragile, "2025-01-04T09:00:00Z");    // P1002, newer
+        int routed = 0;
+        int held = 0;
+        service.sortAllIncoming(routed, held);
+        T1_CHECK(idsOf(service.listPending()) == "P1002,P1001");                 // fragile (level 1) first
+        ParcelEdit toFragile;
+        toFragile.setType = true;
+        toFragile.type = ParcelType::Fragile;
+        const OpResult typeResult = service.updateParcelDetails("P1001", toFragile);
+        T1_CHECK(typeResult.ok && containsIgnoreCase(typeResult.message, "type") && service.pendingCount() == 2);
+        T1_CHECK(service.findById("P1001")->route == Route::SpecialHandling);    // the suggested route followed the type
+        T1_CHECK(idsOf(service.listPending()) == "P1001,P1002");                 // both level 1: older arrival first
+        ParcelEdit earlier;
+        earlier.setArrival = true;
+        earlier.arrival = "2025-01-03 23:00";
+        T1_CHECK(service.updateParcelDetails("P1002", earlier).ok);
+        T1_CHECK(service.findById("P1002")->arrivalDateTime == "2025-01-03T23:00:00Z");
+        T1_CHECK(idsOf(service.listPending()) == "P1002,P1001");
+        ParcelEdit companyOnly;
+        companyOnly.setCompany = true;
+        companyOnly.company = "GDEX";
+        T1_CHECK(service.updateParcelDetails("P1001", companyOnly).ok && idsOf(service.listPending()) == "P1002,P1001");
+        const Parcel* selected = nullptr;
+        T1_CHECK(service.processNext(selected).ok && selected->parcelId == "P1002");   // processing follows the new order
+        checkInvariantsOf(service);
+    }
+
+    // A route chosen by staff survives a type change; the route of a Received parcel stays empty
+    {
+        ParcelService service;
+        registerTyped(service, ParcelType::Standard, "2025-01-04T08:00:00Z");   // P1001
+        registerTyped(service, ParcelType::Standard, "2025-01-04T09:00:00Z");   // P1002
+        registerTyped(service, ParcelType::Standard, "2025-01-04T10:00:00Z");   // P1003
+        T1_CHECK(service.sortNextIncoming(Route::Delivery, "").ok);             // staff force delivery for P1001
+        T1_CHECK(service.sortNextIncoming(Route::ReturnToSender, "Refused").ok);   // and a return for P1002
+        ParcelEdit toFragile;
+        toFragile.setType = true;
+        toFragile.type = ParcelType::Fragile;
+        T1_CHECK(service.updateParcelDetails("P1001", toFragile).ok && service.findById("P1001")->route == Route::Delivery);
+        T1_CHECK(service.updateParcelDetails("P1002", toFragile).ok && service.findById("P1002")->route == Route::ReturnToSender);
+        T1_CHECK(service.findById("P1002")->type == ParcelType::Fragile);
+        T1_CHECK(service.updateParcelDetails("P1003", toFragile).ok && service.findById("P1003")->route == Route::None);
+        checkInvariantsOf(service);
+    }
+
+    // Invalid values: everything is checked first and nothing is half-applied
+    {
+        ParcelService service;
+        const Parcel* parcel = makeParcelIn(service, ParcelStatus::Received);
+        ParcelEdit mixed;
+        mixed.setName = true;
+        mixed.name = "Valid Name";
+        mixed.setRecipientId = true;
+        mixed.recipientId = "BAD";
+        const OpResult mixedResult = service.updateParcelDetails("P1001", mixed);
+        T1_CHECK(!mixedResult.ok && parcel->recipientName == "Tan Ah Kow" && parcel->recipientId == "REC901");
+        ParcelEdit many;
+        many.setName = true;
+        many.name = "J0hn";
+        many.setCompany = true;
+        many.company = "D";
+        many.setArrival = true;
+        many.arrival = "2100-01-01T00:00:00Z";
+        const OpResult manyResult = service.updateParcelDetails("P1001", many);
+        T1_CHECK(!manyResult.ok && countLines(manyResult.message) == 3);
+        T1_CHECK(parcel->recipientName == "Tan Ah Kow" && parcel->deliveryCompany == "DHL eCommerce");
+        T1_CHECK(parcel->arrivalDateTime == "2025-01-04T08:00:00Z");
+    }
+
+    // Recipient consistency without a directory: compared with the OTHER parcels of that recipient
+    {
+        ParcelService service;
+        const Parcel* created = nullptr;
+        service.registerParcel(makeInput("REC901", "Tan Ah Kow"), created);       // P1001
+        service.registerParcel(makeInput("REC902", "Lee Mei"), created);          // P1002
+        ParcelEdit move;
+        move.setRecipientId = true;
+        move.recipientId = "REC901";
+        const OpResult clash = service.updateParcelDetails("P1002", move);
+        T1_CHECK(!clash.ok && containsIgnoreCase(clash.message, "REC901") && service.findById("P1002")->recipientId == "REC902");
+        ParcelEdit rename;
+        rename.setName = true;
+        rename.name = "Someone Else";
+        T1_CHECK(service.updateParcelDetails("P1001", rename).ok);                // no other parcel of REC901: allowed
+        service.registerParcel(makeInput("REC901", "Someone Else"), created);     // P1003, same recipient and name
+        ParcelEdit different;
+        different.setName = true;
+        different.name = "Different Name";
+        T1_CHECK(!service.updateParcelDetails("P1003", different).ok);            // P1001 still says "Someone Else"
+        ParcelEdit caseOnly;
+        caseOnly.setName = true;
+        caseOnly.name = "SOMEONE ELSE";
+        T1_CHECK(service.updateParcelDetails("P1003", caseOnly).ok);
+        checkInvariantsOf(service);
+    }
+
+    // Recipient consistency with the supplied directory
+    {
+        ParcelService service;
+        int loaded = 0;
+        int skipped = 0;
+        T1_CHECK(service.loadRecipients(RECIPIENT_FILE_PATH, loaded, skipped).ok && loaded == 10);
+        const Parcel* created = nullptr;
+        T1_CHECK(service.registerParcel(makeInput("REC001", "Alicia Tan"), created).ok);
+        ParcelEdit unknown;
+        unknown.setRecipientId = true;
+        unknown.recipientId = "REC999";
+        const OpResult unknownResult = service.updateParcelDetails("P1001", unknown);
+        T1_CHECK(!unknownResult.ok && containsIgnoreCase(unknownResult.message, "not in the recipient directory"));
+        ParcelEdit wrongName;
+        wrongName.setName = true;
+        wrongName.name = "Alisha Tan";
+        const OpResult wrongResult = service.updateParcelDetails("P1001", wrongName);
+        T1_CHECK(!wrongResult.ok && containsIgnoreCase(wrongResult.message, "Alicia Tan"));
+        ParcelEdit both;
+        both.setRecipientId = true;
+        both.recipientId = "rec002";
+        both.setName = true;
+        both.name = "daniel lim";
+        T1_CHECK(service.updateParcelDetails("P1001", both).ok);
+        T1_CHECK(service.findById("P1001")->recipientId == "REC002" && service.findById("P1001")->recipientName == "Daniel Lim");
+    }
+
+    // Asking for no real change is not an error; unknown IDs are reported
+    {
+        ParcelService service;
+        const Parcel* parcel = makeParcelIn(service, ParcelStatus::Received);
+        const string stamp = parcel->lastUpdated;
+        ParcelEdit same;
+        same.setName = true;
+        same.name = "Tan Ah Kow";
+        const OpResult sameResult = service.updateParcelDetails("P1001", same);
+        T1_CHECK(sameResult.ok && containsIgnoreCase(sameResult.message, "No changes") && parcel->lastUpdated == stamp);
+        const OpResult emptyResult = service.updateParcelDetails("P1001", ParcelEdit());
+        T1_CHECK(emptyResult.ok && containsIgnoreCase(emptyResult.message, "No changes"));
+        const OpResult unknownId = service.updateParcelDetails("P9999", same);
+        T1_CHECK(!unknownId.ok && containsIgnoreCase(unknownId.message, "No parcel found"));
+    }
+}
+
+void testCollectAndReturn() {
+    // Collected / delivered
+    {
+        ParcelService service;
+        makeParcelIn(service, ParcelStatus::ReadyForCollection);                      // P1001
+        makeParcelIn(service, ParcelStatus::OutForDelivery, ParcelType::Large);       // P1002
+        makeParcelIn(service, ParcelStatus::Pending);                                 // P1003
+        const OpResult ready = service.markCollected("P1001", "");
+        T1_CHECK(ready.ok && ready.message == "Parcel P1001: Ready for Collection -> Collected");
+        const OpResult out = service.markCollected("p1002", "Signed by recipient");
+        T1_CHECK(out.ok && out.message == "Parcel P1002: Out for Delivery -> Collected");
+        T1_CHECK(service.findById("P1002")->remarks == "Done; Signed by recipient");
+        ArchiveEntry latest;
+        T1_CHECK(service.archiveCount() == 2 && service.latestArchiveEntry(latest) && latest.parcelId == "P1002");
+        T1_CHECK(latest.finalStatus == ParcelStatus::Collected && latest.note == "Signed by recipient");
+        const OpResult pending = service.markCollected("P1003", "");
+        T1_CHECK(!pending.ok && containsIgnoreCase(pending.message, "Ready for Collection or Out for Delivery"));
+        T1_CHECK(service.findById("P1003")->status == ParcelStatus::Pending && service.pendingCount() == 1);
+        const OpResult again = service.markCollected("P1001", "");
+        T1_CHECK(!again.ok && containsIgnoreCase(again.message, "already Collected") && containsIgnoreCase(again.message, "(completed)"));
+        T1_CHECK(service.archiveCount() == 2 && !service.markCollected("P9999", "").ok);
+        T1_CHECK(!service.markCollected("P1003", "bad, comma").ok);
+        checkInvariantsOf(service);
+    }
+
+    // Returned to sender
+    {
+        ParcelService service;
+        makeParcelIn(service, ParcelStatus::ReadyForCollection);                      // P1001
+        makeParcelIn(service, ParcelStatus::OutForDelivery, ParcelType::Large);       // P1002
+        makeParcelIn(service, ParcelStatus::Processing);                              // P1003
+        makeParcelIn(service, ParcelStatus::OnHold);                                  // P1004
+        makeParcelIn(service, ParcelStatus::Pending);                                 // P1005
+        makeParcelIn(service, ParcelStatus::Received);                                // P1006
+        const string ids[] = {"P1001", "P1002", "P1003", "P1004"};
+        for (int i = 0; i < 4; ++i) {
+            const OpResult result = service.markReturned(ids[i], "Refused by recipient");
+            T1_CHECK(result.ok && containsIgnoreCase(result.message, "-> Returned"));
+            T1_CHECK(service.findById(ids[i])->status == ParcelStatus::Returned);
+            T1_CHECK(service.findById(ids[i])->route == Route::ReturnToSender);
+        }
+        T1_CHECK(service.archiveCount() == 4);
+        const OpResult noReason = service.markReturned("P1005", "  ");
+        T1_CHECK(!noReason.ok && containsIgnoreCase(noReason.message, "Missing information"));
+        const OpResult pending = service.markReturned("P1005", "Wrong address");        // the status table refuses it
+        T1_CHECK(!pending.ok && containsIgnoreCase(pending.message, "Cannot change") && containsIgnoreCase(pending.message, "Allowed:"));
+        T1_CHECK(!service.markReturned("P1006", "Wrong address").ok);
+        T1_CHECK(service.findById("P1005")->status == ParcelStatus::Pending && service.findById("P1006")->status == ParcelStatus::Received);
+        T1_CHECK(service.archiveCount() == 4 && service.pendingCount() == 1 && service.intakeCount() == 1);
+        const OpResult already = service.markReturned("P1001", "Again");
+        T1_CHECK(!already.ok && containsIgnoreCase(already.message, "already Returned"));
+        checkInvariantsOf(service);
+    }
+}
+
+void testCancelAndMissing() {
+    // Cancelled: leaves the intake queue or the heap, any unfinished status
+    {
+        ParcelService service;
+        makeParcelIn(service, ParcelStatus::ReadyForCollection);   // P1001
+        makeParcelIn(service, ParcelStatus::Processing);           // P1002
+        makeParcelIn(service, ParcelStatus::Pending);              // P1003
+        makeParcelIn(service, ParcelStatus::Received);             // P1004
+        T1_CHECK(service.intakeCount() == 1 && service.pendingCount() == 1);
+        const OpResult received = service.cancelParcel("P1004", "Duplicate order");
+        T1_CHECK(received.ok && received.message == "Parcel P1004: Received -> Cancelled");
+        T1_CHECK(service.intakeCount() == 0 && service.pendingCount() == 1);
+        const OpResult pending = service.cancelParcel("P1003", "Customer cancelled");
+        T1_CHECK(pending.ok && service.pendingCount() == 0);
+        const OpResult noReason = service.cancelParcel("P1002", "");
+        T1_CHECK(!noReason.ok && containsIgnoreCase(noReason.message, "Missing information"));
+        T1_CHECK(service.findById("P1002")->status == ParcelStatus::Processing);
+        T1_CHECK(service.cancelParcel("P1002", "Lost order").ok && service.cancelParcel("P1001", "Sender request").ok);
+        const OpResult again = service.cancelParcel("P1001", "Again");
+        T1_CHECK(!again.ok && containsIgnoreCase(again.message, "already Cancelled") && containsIgnoreCase(again.message, "(completed)"));
+        ArchiveEntry latest;
+        T1_CHECK(service.archiveCount() == 4 && service.latestArchiveEntry(latest));
+        T1_CHECK(latest.parcelId == "P1001" && latest.finalStatus == ParcelStatus::Cancelled && latest.note == "Sender request");
+        T1_CHECK(!service.cancelParcel("P9999", "x").ok);
+        checkInvariantsOf(service);
+    }
+
+    // Reported missing: from every unfinished status; structures are cleaned and the record archived
+    {
+        ParcelService service;
+        makeParcelIn(service, ParcelStatus::ReadyForCollection);   // P1001
+        makeParcelIn(service, ParcelStatus::Processing);           // P1002
+        makeParcelIn(service, ParcelStatus::Pending);              // P1003
+        makeParcelIn(service, ParcelStatus::Received);             // P1004
+        const OpResult noNote = service.reportMissing("P1001", "");
+        T1_CHECK(!noNote.ok && containsIgnoreCase(noNote.message, "Missing information"));
+        const string ids[] = {"P1001", "P1002", "P1003", "P1004"};
+        for (int i = 0; i < 4; ++i) {
+            const OpResult result = service.reportMissing(ids[i], "Not on the shelf");
+            T1_CHECK(result.ok && containsIgnoreCase(result.message, "-> Missing"));
+            T1_CHECK(service.findById(ids[i])->status == ParcelStatus::Missing);
+        }
+        T1_CHECK(service.intakeCount() == 0 && service.pendingCount() == 0 && service.archiveCount() == 4);
+        const OpResult again = service.reportMissing("P1001", "Still missing");
+        T1_CHECK(!again.ok && containsIgnoreCase(again.message, "already Missing"));
+        T1_CHECK(service.archiveCount() == 4);
+        checkInvariantsOf(service);
+    }
+    // A finished parcel cannot be reported missing
+    {
+        ParcelService service;
+        makeParcelIn(service, ParcelStatus::Collected);
+        const OpResult collected = service.reportMissing("P1001", "Lost");
+        T1_CHECK(!collected.ok && containsIgnoreCase(collected.message, "already Collected"));
+        checkInvariantsOf(service);
+    }
+}
+
+void testRemoveRecord() {
+    ParcelService service;
+    makeParcelIn(service, ParcelStatus::Cancelled);   // P1001
+    makeParcelIn(service, ParcelStatus::Collected);   // P1002
+    makeParcelIn(service, ParcelStatus::Missing);     // P1003
+    makeParcelIn(service, ParcelStatus::Pending);     // P1004
+    makeParcelIn(service, ParcelStatus::Received);    // P1005
+    T1_CHECK(service.archiveCount() == 3 && service.totalParcels() == 5 && service.recentRegistrations().count == 5);
+
+    // Not removable: Pending, Collected, Missing; unknown ID
+    const OpResult pending = service.removeRecord("P1004");
+    T1_CHECK(!pending.ok && containsIgnoreCase(pending.message, "only Received (mistaken entry) or Cancelled"));
+    T1_CHECK(!service.removeRecord("P1002").ok && !service.removeRecord("P1003").ok);
+    const OpResult unknown = service.removeRecord("P9999");
+    T1_CHECK(!unknown.ok && containsIgnoreCase(unknown.message, "No parcel found"));
+    T1_CHECK(service.totalParcels() == 5 && service.pendingCount() == 1);
+    T1_CHECK(!service.canRemove("P1004").ok && !service.canRemove("P9999").ok);      // the same answers, without deleting
+    T1_CHECK(service.canRemove("P1001").ok && service.canRemove("p1005").ok && service.totalParcels() == 5);
+    checkInvariantsOf(service);
+
+    // A Received record: gone from the registry, the intake queue and the recent buffer
+    const OpResult received = service.removeRecord("p1005");
+    T1_CHECK(received.ok && service.findById("P1005") == nullptr && service.intakeCount() == 0);
+    ParcelList recent = service.recentRegistrations();
+    bool stillThere = false;
+    for (int i = 0; i < recent.count; ++i) {
+        stillThere = stillThere || recent.at(i)->parcelId == "P1005";
+    }
+    T1_CHECK(recent.count == 4 && !stillThere && service.totalParcels() == 4 && service.archiveCount() == 3);
+    checkInvariantsOf(service);
+
+    // A Cancelled record: the parcel is deleted, but its archive entry (a copy) stays
+    T1_CHECK(service.removeRecord("P1001").ok && service.findById("P1001") == nullptr);
+    T1_CHECK(service.recentRegistrations().count == 3 && service.totalParcels() == 3);
+    ArchiveEntry* entries = nullptr;
+    T1_CHECK(service.archiveCount() == 3 && service.getArchiveEntries(entries) == 3);
+    bool cancelledEntryKept = false;
+    for (int i = 0; i < 3; ++i) {
+        cancelledEntryKept = cancelledEntryKept || (entries[i].parcelId == "P1001" && entries[i].finalStatus == ParcelStatus::Cancelled);
+    }
+    T1_CHECK(cancelledEntryKept);
+    delete[] entries;
+    checkInvariantsOf(service);
+
+    // The freed ID can be used again
+    NewParcelInput again = makeInput("REC901", "Tan Ah Kow");
+    again.parcelId = "P1005";
+    const Parcel* created = nullptr;
+    T1_CHECK(service.registerParcel(again, created).ok && service.intakeCount() == 1);
+    checkInvariantsOf(service);
+}
+
+void testRecordsAndReports() {
+    ParcelService service;
+    ArchiveEntry* entries = nullptr;
+    T1_CHECK(service.getArchiveEntries(entries) == 0 && entries == nullptr);
+    T1_CHECK(service.completedParcels().count == 0 && service.processedParcels().count == 0);
+
+    makeParcelIn(service, ParcelStatus::Collected);   // P1001
+    makeParcelIn(service, ParcelStatus::Returned);    // P1002
+    makeParcelIn(service, ParcelStatus::Missing);     // P1003
+    makeParcelIn(service, ParcelStatus::Cancelled);   // P1004
+    // Four final statuses in sequence: the history shows the newest (last) first
+    const int count = service.getArchiveEntries(entries);
+    T1_CHECK(count == 4 && entries != nullptr);
+    const string expectedIds[] = {"P1004", "P1003", "P1002", "P1001"};
+    const ParcelStatus expectedStatus[] = {ParcelStatus::Cancelled, ParcelStatus::Missing, ParcelStatus::Returned,
+                                           ParcelStatus::Collected};
+    bool order = count == 4 && entries != nullptr;
+    for (int i = 0; order && i < 4; ++i) {
+        order = entries[i].parcelId == expectedIds[i] && entries[i].finalStatus == expectedStatus[i];
+    }
+    T1_CHECK(order);
+    delete[] entries;
+    ArchiveEntry latest;
+    T1_CHECK(service.archiveCount() == 4 && service.latestArchiveEntry(latest) && latest.parcelId == "P1004");   // the walk restored the stack
+
+    // The "newest update first" comparator, checked directly with known times (the four parcels above were
+    // all finished within the same second, so they cannot show the time order themselves)
+    Parcel olderParcel = makeSortParcel("P2001", "A", "DHL", "2025-01-01T10:00:00Z", ParcelStatus::Collected);
+    Parcel newerParcel = makeSortParcel("P2002", "B", "DHL", "2025-01-02T10:00:00Z", ParcelStatus::Collected);
+    Parcel sameTimeParcel = makeSortParcel("P2003", "C", "DHL", "2025-01-02T10:00:00Z", ParcelStatus::Collected);
+    Parcel* olderPtr = &olderParcel;
+    Parcel* newerPtr = &newerParcel;
+    Parcel* sameTimePtr = &sameTimeParcel;
+    T1_CHECK(lessByNewestUpdate(newerPtr, olderPtr) && !lessByNewestUpdate(olderPtr, newerPtr));
+    T1_CHECK(lessByNewestUpdate(newerPtr, sameTimePtr) && !lessByNewestUpdate(sameTimePtr, newerPtr));   // tie: smaller ID first
+
+    // Reports: completed parcels (newest update first), processed parcels, status counts
+    const ParcelList completed = service.completedParcels();
+    T1_CHECK(completed.count == 4 && isOrdered(completed, lessByNewestUpdate, true));
+    makeParcelIn(service, ParcelStatus::ReadyForCollection);                           // P1005
+    makeParcelIn(service, ParcelStatus::OutForDelivery, ParcelType::Large);            // P1006
+    makeParcelIn(service, ParcelStatus::Pending);                                      // P1007
+    const ParcelList processed = service.processedParcels();
+    T1_CHECK(processed.count == 2 && service.completedParcels().count == 4);
+    int counts[PARCEL_STATUS_COUNT];
+    service.statusCounts(counts);
+    int sum = 0;
+    for (int i = 0; i < PARCEL_STATUS_COUNT; ++i) {
+        sum += counts[i];
+    }
+    T1_CHECK(sum == service.totalParcels() && sum == 7);
+    T1_CHECK(counts[static_cast<int>(ParcelStatus::Collected)] == 1 && counts[static_cast<int>(ParcelStatus::Cancelled)] == 1);
+    T1_CHECK(counts[static_cast<int>(ParcelStatus::ReadyForCollection)] == 1 && counts[static_cast<int>(ParcelStatus::OutForDelivery)] == 1);
+    T1_CHECK(counts[static_cast<int>(ParcelStatus::Pending)] == 1 && counts[static_cast<int>(ParcelStatus::Received)] == 0);
+    checkInvariantsOf(service);
+}
+
+void testUpdateAndRemove() {
+    testUpdateDetails();
+    testCollectAndReturn();
+    testCancelAndMissing();
+    testRemoveRecord();
+    testRecordsAndReports();
+}
+
 }  // namespace
 
 int runSelfTests() {
@@ -1774,6 +2214,8 @@ int runSelfTests() {
     testQueriesAndSorting();
     beginSuite("Sort & process");
     testSortAndProcess();
+    beginSuite("Update & remove");
+    testUpdateAndRemove();
 
     cout << g_checks << " checks, " << g_failures << " failures\n";
 

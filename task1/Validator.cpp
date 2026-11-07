@@ -237,4 +237,8 @@ OpResult validateHandlingNote(const string& value) {
     return validateRequiredRemark("Handling note", value);
 }
 
+OpResult validateNote(const string& value) {
+    return validateRequiredRemark("Note", value);
+}
+
 }  // namespace task1
