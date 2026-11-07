@@ -14,6 +14,16 @@ namespace task1 {
 // The boxed registration receipt (output O1): ID, recipient, company, type, arrival, status, time.
 void printRegistrationRecord(const Parcel& parcel);
 
+// A table of parcels: rows startIndex .. startIndex+pageSize-1 of the list (numbered from 1), with a footer
+// "Showing a-b of N". Does nothing for an empty list. Callers page through long lists with startIndex.
+void printParcelTable(const ParcelList& list, int startIndex, int pageSize);
+
+// Every field of one parcel, including the route ("-" when not yet sorted) and the statuses it may move to.
+void printParcelDetail(const Parcel& parcel);
+
+// "[INFO] No parcels found for <what>." (what example: "recipient REC001").
+void printEmptyResult(const string& what);
+
 // Compact table of recent registrations. `recent` is oldest first (as the service returns it); the
 // table shows the NEWEST first.
 void printRecentRegistrations(const ParcelList& recent);

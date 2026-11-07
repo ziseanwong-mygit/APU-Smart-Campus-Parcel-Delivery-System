@@ -4,6 +4,7 @@
 
 #include <iostream>
 
+#include "StatusRules.hpp"
 #include "StringUtil.hpp"
 using namespace std;
 
@@ -60,6 +61,49 @@ void printRegistrationRecord(const Parcel& parcel) {
     printBoxRow("Status", toDisplay(parcel.status));
     printBoxRow("Registered at", parcel.lastUpdated);
     cout << border << "\n";
+}
+
+void printParcelTable(const ParcelList& list, int startIndex, int pageSize) {
+    if (list.count == 0) {
+        return;
+    }
+    const int first = startIndex < 0 ? 0 : startIndex;
+    const int last = (first + pageSize < list.count) ? first + pageSize : list.count;   // one past the last row
+    const size_t widths[] = {3, 9, 7, 14, 17, 16, 16, 20};
+    const string header[] = {"#", "Parcel ID", "Rcpt ID", "Recipient Name", "Company", "Type", "Arrival", "Status"};
+    cout << rule(widths, 8) << "\n" << tableRow(header, widths, 8) << "\n" << rule(widths, 8) << "\n";
+    for (int i = first; i < last; ++i) {
+        const Parcel* p = list.at(i);
+        string type = toDisplay(p->type);
+        if (type.size() > 7 && type.compare(type.size() - 7, 7, " Parcel") == 0) {
+            type.erase(type.size() - 7);   // "Large Parcel" -> "Large" keeps the column narrow
+        }
+        // "2026-11-06T09:15:00Z" is shown as "2026-11-06 09:15" (the seconds are rarely useful on screen)
+        const string& full = p->arrivalDateTime;
+        const string arrival = full.size() >= 16 ? full.substr(0, 10) + " " + full.substr(11, 5) : full;
+        const string row[] = {to_string(i + 1), p->parcelId, p->recipientId, p->recipientName,
+                              p->deliveryCompany, type, arrival, toDisplay(p->status)};
+        cout << tableRow(row, widths, 8) << "\n";
+    }
+    cout << rule(widths, 8) << "\n"
+         << "Showing " << (first + 1) << "-" << last << " of " << list.count << "\n";
+}
+
+void printParcelDetail(const Parcel& parcel) {
+    cout << "Parcel ID        : " << parcel.parcelId << "\n"
+         << "Recipient        : " << parcel.recipientId << " - " << parcel.recipientName << "\n"
+         << "Delivery Company : " << parcel.deliveryCompany << "\n"
+         << "Parcel Type      : " << toDisplay(parcel.type) << "\n"
+         << "Arrival          : " << parcel.arrivalDateTime << "\n"
+         << "Status           : " << toDisplay(parcel.status) << "\n"
+         << "Route            : " << (parcel.route == Route::None ? "-" : toDisplay(parcel.route)) << "\n"
+         << "Last updated     : " << parcel.lastUpdated << "\n"
+         << "Remarks          : " << (parcel.remarks.empty() ? "-" : parcel.remarks) << "\n"
+         << "Allowed next statuses: " << allowedTargetsText(parcel.status) << "\n";
+}
+
+void printEmptyResult(const string& what) {
+    printInfo("No parcels found for " + what + ".");
 }
 
 void printRecentRegistrations(const ParcelList& recent) {

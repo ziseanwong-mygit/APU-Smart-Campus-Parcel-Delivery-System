@@ -54,6 +54,16 @@ public:
     int totalParcels() const;                         // all registered parcels
     int intakeCount() const;                          // parcels waiting in the intake queue
 
+    // ---- queries (R2). Each returns a ParcelList of non-owning pointers, in no particular order (sort it
+    // with sortParcels). An empty list means "nothing found". Searches scan every parcel: O(n); only the
+    // lookup by Parcel ID (findById) uses the hash table directly and is O(1) on average.
+    ParcelList listAll() const;
+    ParcelList searchByRecipientId(const string& recipientId) const;   // exact, ignoring case
+    ParcelList searchByNameContains(const string& text) const;         // substring, ignoring case; blank text => empty list
+    ParcelList searchByCompany(const string& company) const;           // exact, ignoring case
+    ParcelList filterByStatus(ParcelStatus status) const;
+    ParcelList filterByType(ParcelType type) const;
+
     // The last registrations, oldest first (index count-1 is the newest). Non-owning pointers.
     ParcelList recentRegistrations() const;
 

@@ -39,6 +39,26 @@ OpResult validateInput(const NewParcelInput& in) {
     return errors.empty() ? OpResult::success() : OpResult::fail(errors);
 }
 
+// Collects the parcels of `all` for which match(const Parcel&) is true into a new list of exactly the
+// right size (count first, then fill). O(n).
+template <typename Match>
+ParcelList collectMatching(const ParcelList& all, Match match) {
+    int matches = 0;
+    for (int i = 0; i < all.count; ++i) {
+        if (match(*all.at(i))) {
+            ++matches;
+        }
+    }
+    ParcelList result(matches);
+    int next = 0;
+    for (int i = 0; i < all.count; ++i) {
+        if (match(*all.at(i))) {
+            result.items[next++] = all.at(i);
+        }
+    }
+    return result;
+}
+
 // Built-in sample data (development aid). Six recipients of the supplied directory, one of them (REC001)
 // with three parcels; all five parcel types; arrival times over four days.
 struct SampleParcel {
@@ -191,6 +211,39 @@ int ParcelService::totalParcels() const {
 
 int ParcelService::intakeCount() const {
     return m_intakeQueue.size();
+}
+
+ParcelList ParcelService::listAll() const {
+    return m_registry.snapshot();
+}
+
+ParcelList ParcelService::searchByRecipientId(const string& recipientId) const {
+    const string wanted = trim(recipientId);
+    return collectMatching(m_registry.snapshot(),
+                           [&](const Parcel& p) { return equalsIgnoreCase(p.recipientId, wanted); });
+}
+
+ParcelList ParcelService::searchByNameContains(const string& text) const {
+    const string wanted = trim(text);
+    if (wanted.empty()) {
+        return ParcelList(0);   // a blank text would match every name: treat it as "no search"
+    }
+    return collectMatching(m_registry.snapshot(),
+                           [&](const Parcel& p) { return containsIgnoreCase(p.recipientName, wanted); });
+}
+
+ParcelList ParcelService::searchByCompany(const string& company) const {
+    const string wanted = collapseSpaces(company);
+    return collectMatching(m_registry.snapshot(),
+                           [&](const Parcel& p) { return equalsIgnoreCase(p.deliveryCompany, wanted); });
+}
+
+ParcelList ParcelService::filterByStatus(ParcelStatus status) const {
+    return collectMatching(m_registry.snapshot(), [&](const Parcel& p) { return p.status == status; });
+}
+
+ParcelList ParcelService::filterByType(ParcelType type) const {
+    return collectMatching(m_registry.snapshot(), [&](const Parcel& p) { return p.type == type; });
 }
 
 ParcelList ParcelService::recentRegistrations() const {

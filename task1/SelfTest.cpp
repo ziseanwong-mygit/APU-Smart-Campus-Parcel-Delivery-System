@@ -21,6 +21,7 @@
 #include "Parcel.hpp"
 #include "ParcelRegistry.hpp"
 #include "ParcelService.hpp"
+#include "ParcelSort.hpp"
 #include "RecipientDirectory.hpp"
 #include "Sorting.hpp"
 #include "StatusRules.hpp"
@@ -1325,6 +1326,143 @@ void testRegistration() {
     }
 }
 
+// ---------------------------------------------------------------- Queries & sorting
+// A parcel built with brace initialisation (so no test line assigns .status).
+Parcel makeSortParcel(const string& id, const string& name, const string& company, const string& arrival,
+                      ParcelStatus status) {
+    Parcel p = {id, "REC001", name, company, ParcelType::Standard, arrival, status, Route::None, arrival, ""};
+    return p;
+}
+
+string idsOf(const ParcelList& list) {
+    string ids;
+    for (int i = 0; i < list.count; ++i) {
+        ids += (i > 0 ? "," : "") + list.at(i)->parcelId;
+    }
+    return ids;
+}
+
+// Sorts five hand-made parcels (given in scrambled order) and compares the resulting ID order.
+bool sortsTo(SortKey key, bool ascending, const string& expectedIds) {
+    // Ties on purpose: "Alice"/"alice" (name), "dhl"/"DHL" and "GDEX"/"gdex" (company), two Pending
+    // parcels (status) and two parcels with the same arrival time - the unique ID must settle each tie.
+    Parcel e = makeSortParcel("P1005", "dave", "gdex", "2025-01-05T10:00:00Z", ParcelStatus::Cancelled);
+    Parcel c = makeSortParcel("P1003", "Alice", "GDEX", "2025-01-02T10:00:00Z", ParcelStatus::Pending);
+    Parcel a = makeSortParcel("P1001", "Carol", "dhl", "2025-01-03T10:00:00Z", ParcelStatus::Received);
+    Parcel d = makeSortParcel("P1004", "bob", "Campus Express", "2025-01-01T10:00:00Z", ParcelStatus::Pending);
+    Parcel b = makeSortParcel("P1002", "alice", "DHL", "2025-01-01T10:00:00Z", ParcelStatus::Collected);
+    ParcelList list(5);
+    list.items[0] = &e;
+    list.items[1] = &c;
+    list.items[2] = &a;
+    list.items[3] = &d;
+    list.items[4] = &b;
+    sortParcels(list, key, ascending);
+    return idsOf(list) == expectedIds;
+}
+
+// True when the list is in order for the comparator (ascending: no item belongs before its predecessor).
+bool isOrdered(const ParcelList& list, bool (*less)(Parcel* const&, Parcel* const&), bool ascending) {
+    for (int i = 1; i < list.count; ++i) {
+        if (ascending ? less(list.at(i), list.at(i - 1)) : less(list.at(i - 1), list.at(i))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// For every pair of different parcels exactly one of less(a,b) / less(b,a) is true (a total order).
+bool isTotalOrder(const ParcelList& list, bool (*less)(Parcel* const&, Parcel* const&)) {
+    for (int i = 0; i < list.count; ++i) {
+        for (int j = 0; j < list.count; ++j) {
+            if (i != j && less(list.at(i), list.at(j)) == less(list.at(j), list.at(i))) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void testQueriesAndSorting() {
+    // Exact orders for the five hand-made parcels, ascending and descending (descending = reverse)
+    T1_CHECK(sortsTo(SortKey::Arrival, true, "P1002,P1004,P1003,P1001,P1005"));
+    T1_CHECK(sortsTo(SortKey::Arrival, false, "P1005,P1001,P1003,P1004,P1002"));
+    T1_CHECK(sortsTo(SortKey::ParcelId, true, "P1001,P1002,P1003,P1004,P1005"));
+    T1_CHECK(sortsTo(SortKey::ParcelId, false, "P1005,P1004,P1003,P1002,P1001"));
+    T1_CHECK(sortsTo(SortKey::RecipientName, true, "P1002,P1003,P1004,P1001,P1005"));
+    T1_CHECK(sortsTo(SortKey::RecipientName, false, "P1005,P1001,P1004,P1003,P1002"));
+    T1_CHECK(sortsTo(SortKey::Company, true, "P1004,P1001,P1002,P1003,P1005"));
+    T1_CHECK(sortsTo(SortKey::Company, false, "P1005,P1003,P1002,P1001,P1004"));
+    T1_CHECK(sortsTo(SortKey::Status, true, "P1001,P1003,P1004,P1002,P1005"));
+    T1_CHECK(sortsTo(SortKey::Status, false, "P1005,P1002,P1004,P1003,P1001"));
+
+    // Sorting an empty list does nothing
+    ParcelList nothing(0);
+    sortParcels(nothing, SortKey::Status, false);
+    T1_CHECK(nothing.count == 0);
+
+    // The 20 built-in samples
+    ParcelService service;
+    T1_CHECK(service.loadBuiltInSamples() == 20);
+    T1_CHECK(service.listAll().count == 20);
+    T1_CHECK(service.searchByRecipientId("REC001").count == 3 && service.searchByRecipientId("rec002").count == 4);
+    T1_CHECK(service.searchByRecipientId("  REC003 ").count == 4 && service.searchByRecipientId("REC006").count == 3);
+    T1_CHECK(service.searchByNameContains("alicia").count == 3 && service.searchByNameContains("LIM").count == 4);
+    T1_CHECK(service.searchByNameContains("ali").count == 3 && service.searchByNameContains("Wong").count == 4);
+    T1_CHECK(service.searchByCompany("gdex").count == 2 && service.searchByCompany("  Campus   Express ").count == 2);
+    T1_CHECK(service.searchByCompany("SPX").count == 1 && service.searchByCompany("ABX Express").count == 1);
+    T1_CHECK(service.filterByType(ParcelType::Standard).count == 6 && service.filterByType(ParcelType::Large).count == 3);
+    T1_CHECK(service.filterByType(ParcelType::Fragile).count == 4 && service.filterByType(ParcelType::Document).count == 5);
+    T1_CHECK(service.filterByType(ParcelType::SpecialHandling).count == 2);
+    T1_CHECK(service.filterByStatus(ParcelStatus::Received).count == 20);      // all freshly registered
+    T1_CHECK(service.filterByStatus(ParcelStatus::Pending).count == 0 && service.filterByStatus(ParcelStatus::Collected).count == 0);
+
+    // Nothing found: empty lists, no crash; a blank name text is "no search", not "everything"
+    T1_CHECK(service.findById("P9999") == nullptr && service.findById("P1001") != nullptr);
+    T1_CHECK(service.searchByRecipientId("REC999").count == 0 && service.searchByRecipientId("").count == 0);
+    T1_CHECK(service.searchByNameContains("zzz").count == 0 && service.searchByNameContains("   ").count == 0);
+    T1_CHECK(service.searchByNameContains("").count == 0 && service.searchByCompany("Nowhere Ltd").count == 0);
+
+    // sortParcels on real data: every key, both directions: ordered, same parcels, registry unchanged
+    const SortKey keys[] = {SortKey::Arrival, SortKey::ParcelId, SortKey::RecipientName, SortKey::Company, SortKey::Status};
+    bool (*const less[])(Parcel* const&, Parcel* const&) = {lessByArrival, lessById, lessByName, lessByCompany, lessByStatus};
+    for (int k = 0; k < 5; ++k) {
+        ParcelList ascending = service.listAll();
+        ParcelList descending = service.listAll();
+        sortParcels(ascending, keys[k], true);
+        sortParcels(descending, keys[k], false);
+        T1_CHECK(ascending.count == 20 && descending.count == 20);
+        T1_CHECK(isOrdered(ascending, less[k], true) && isOrdered(descending, less[k], false));
+        T1_CHECK(isTotalOrder(ascending, less[k]));
+        bool reversed = true;                                       // descending is exactly the reverse
+        for (int i = 0; i < 20; ++i) {
+            reversed = reversed && ascending.at(i) == descending.at(19 - i);
+        }
+        T1_CHECK(reversed);
+        bool allKnown = true;                                       // the same parcels, none lost or invented
+        for (int i = 0; i < 20; ++i) {
+            allKnown = allKnown && service.findById(ascending.at(i)->parcelId) == ascending.at(i);
+        }
+        T1_CHECK(allKnown);
+        ParcelList again = service.listAll();                       // a different start order, same result
+        sortParcels(again, keys[k], true);
+        T1_CHECK(idsOf(again) == idsOf(ascending));
+    }
+    T1_CHECK(service.totalParcels() == 20 && service.intakeCount() == 20);
+
+    // Sorting by ID puts the generated IDs in numeric-looking order
+    ParcelList byId = service.listAll();
+    sortParcels(byId, SortKey::ParcelId, true);
+    T1_CHECK(byId.at(0)->parcelId == "P1001" && byId.at(19)->parcelId == "P1020");
+
+    // Every query on an empty service returns an empty list
+    ParcelService empty;
+    T1_CHECK(empty.listAll().count == 0 && empty.searchByRecipientId("REC001").count == 0);
+    T1_CHECK(empty.searchByNameContains("a").count == 0 && empty.searchByCompany("DHL").count == 0);
+    T1_CHECK(empty.filterByStatus(ParcelStatus::Received).count == 0 && empty.filterByType(ParcelType::Large).count == 0);
+    T1_CHECK(empty.findById("P1001") == nullptr);
+}
+
 }  // namespace
 
 int runSelfTests() {
@@ -1355,6 +1493,8 @@ int runSelfTests() {
     testRecipientDirectory();
     beginSuite("Registration");
     testRegistration();
+    beginSuite("Queries & sorting");
+    testQueriesAndSorting();
 
     cout << g_checks << " checks, " << g_failures << " failures\n";
 
