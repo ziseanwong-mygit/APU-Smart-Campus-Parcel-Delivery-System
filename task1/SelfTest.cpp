@@ -6,7 +6,15 @@
 #include <iostream>
 #include <string>
 
+#if defined(_MSC_VER) && defined(_DEBUG)
+#include <crtdbg.h>   // MSVC debug heap: used only to REPORT leaks at the end of runSelfTests()
+#endif
+
+#include "CircularQueue.hpp"
+#include "Config.hpp"
 #include "DateTimeUtil.hpp"
+#include "LinkedQueue.hpp"
+#include "LinkedStack.hpp"
 #include "Parcel.hpp"
 #include "StatusRules.hpp"
 #include "StringUtil.hpp"
@@ -44,27 +52,56 @@ void testEnumTokens() {
     for (int i = 0; i < PARCEL_TYPE_COUNT; ++i) {
         const ParcelType t = static_cast<ParcelType>(i);
         ParcelType back = ParcelType::Standard;
-        CHECK(fromToken(toToken(t), back) && back == t);
+        T1_CHECK(fromToken(toToken(t), back) && back == t);
     }
     for (int i = 0; i < PARCEL_STATUS_COUNT; ++i) {
         const ParcelStatus s = static_cast<ParcelStatus>(i);
         ParcelStatus back = ParcelStatus::Received;
-        CHECK(fromToken(toToken(s), back) && back == s);
+        T1_CHECK(fromToken(toToken(s), back) && back == s);
     }
     for (int i = 0; i < ROUTE_COUNT; ++i) {
         const Route r = static_cast<Route>(i);
         Route back = Route::None;
-        CHECK(fromToken(toToken(r), back) && back == r);
+        T1_CHECK(fromToken(toToken(r), back) && back == r);
     }
     ParcelStatus st = ParcelStatus::Received;
-    CHECK(fromToken("  ready_for_collection ", st) && st == ParcelStatus::ReadyForCollection);
-    CHECK(!fromToken("NOPE", st) && st == ParcelStatus::ReadyForCollection);   // unchanged on failure
-    CHECK(!fromToken("", st));
-    CHECK(toDisplay(ParcelStatus::ReadyForCollection) == "Ready for Collection");
-    CHECK(toDisplay(ParcelStatus::OnHold) == "On Hold");
-    CHECK(toDisplay(ParcelType::SpecialHandling) == "Special-Handling Parcel");
-    CHECK(toDisplay(Route::ReturnToSender) == "Return to Sender");
-    CHECK(toToken(ParcelType::SpecialHandling) == "SPECIAL_HANDLING");
+    T1_CHECK(fromToken("  ready_for_collection ", st) && st == ParcelStatus::ReadyForCollection);
+    T1_CHECK(!fromToken("NOPE", st) && st == ParcelStatus::ReadyForCollection);   // unchanged on failure
+    T1_CHECK(!fromToken("", st));
+    T1_CHECK(toDisplay(ParcelStatus::ReadyForCollection) == "Ready for Collection");
+    T1_CHECK(toDisplay(ParcelStatus::OnHold) == "On Hold");
+    T1_CHECK(toDisplay(ParcelType::SpecialHandling) == "Special-Handling Parcel");
+    T1_CHECK(toDisplay(Route::ReturnToSender) == "Return to Sender");
+    T1_CHECK(toToken(ParcelType::SpecialHandling) == "SPECIAL_HANDLING");
+
+    // fromDisplay: every display name parses back to its own value (the importer relies on this).
+    for (int i = 0; i < PARCEL_TYPE_COUNT; ++i) {
+        const ParcelType t = static_cast<ParcelType>(i);
+        ParcelType back = ParcelType::Standard;
+        T1_CHECK(fromDisplay(toDisplay(t), back) && back == t);
+    }
+    for (int i = 0; i < PARCEL_STATUS_COUNT; ++i) {
+        const ParcelStatus status = static_cast<ParcelStatus>(i);
+        ParcelStatus back = ParcelStatus::Received;
+        T1_CHECK(fromDisplay(toDisplay(status), back) && back == status);
+    }
+    ParcelType type = ParcelType::Large;
+    T1_CHECK(fromDisplay("  special-handling parcel ", type) && type == ParcelType::SpecialHandling);
+    T1_CHECK(!fromDisplay("ON_HOLD", st));                              // token style is not display style
+    T1_CHECK(fromDisplay("on hold", st) && st == ParcelStatus::OnHold);
+    T1_CHECK(!fromDisplay("Parcel", type) && type == ParcelType::SpecialHandling);   // unchanged on failure
+    T1_CHECK(!fromDisplay("", st));
+
+    // Category IDs of the workbook: both directions, all five types.
+    T1_CHECK(string(categoryIdFor(ParcelType::Standard)) == "CAT001");
+    T1_CHECK(string(categoryIdFor(ParcelType::SpecialHandling)) == "CAT005");
+    for (int i = 0; i < PARCEL_TYPE_COUNT; ++i) {
+        const ParcelType t = static_cast<ParcelType>(i);
+        ParcelType back = ParcelType::Standard;
+        T1_CHECK(typeFromCategoryId(categoryIdFor(t), back) && back == t);
+    }
+    T1_CHECK(typeFromCategoryId(" cat003 ", type) && type == ParcelType::Fragile);
+    T1_CHECK(!typeFromCategoryId("CAT006", type) && !typeFromCategoryId("", type));
 }
 
 // ---------------------------------------------------------------- status rules
@@ -113,125 +150,117 @@ bool inExpectedList(ParcelStatus from, ParcelStatus to) {
 }
 
 void testStatusRules() {
-    // One assertion per allowed pair.
-    for (int i = 0; i < EXPECTED_ALLOWED_COUNT; ++i) {
-        CHECK(isTransitionAllowed(EXPECTED_ALLOWED[i].from, EXPECTED_ALLOWED[i].to));
-    }
-    // All 10 x 10 pairs: allowed exactly when listed (so nothing extra is allowed).
-    int allowedCount = 0;
+    // All 10 x 10 pairs: a move is allowed exactly when it is in the list above. This covers
+    // every legal pair, every illegal pair, and "terminal statuses allow nothing" (none is a source).
+    T1_CHECK(EXPECTED_ALLOWED_COUNT == 26);
     for (int f = 0; f < PARCEL_STATUS_COUNT; ++f) {
         for (int t = 0; t < PARCEL_STATUS_COUNT; ++t) {
             const ParcelStatus from = static_cast<ParcelStatus>(f);
             const ParcelStatus to = static_cast<ParcelStatus>(t);
-            const bool actual = isTransitionAllowed(from, to);
-            CHECK(actual == inExpectedList(from, to));
-            if (actual) {
-                ++allowedCount;
-            }
+            T1_CHECK(isTransitionAllowed(from, to) == inExpectedList(from, to));
         }
     }
-    CHECK(allowedCount == EXPECTED_ALLOWED_COUNT);
-    CHECK(EXPECTED_ALLOWED_COUNT == 26);
 
-    // Terminal statuses allow nothing and are reported terminal; the others are not terminal.
+    // Terminal statuses are reported terminal and have no targets; the others are not terminal.
     for (int f = 0; f < PARCEL_STATUS_COUNT; ++f) {
         const ParcelStatus from = static_cast<ParcelStatus>(f);
         const bool terminal = from == ParcelStatus::Collected || from == ParcelStatus::Returned ||
                               from == ParcelStatus::Missing || from == ParcelStatus::Cancelled;
-        CHECK(isTerminal(from) == terminal);
-        if (terminal) {
-            for (int t = 0; t < PARCEL_STATUS_COUNT; ++t) {
-                CHECK(!isTransitionAllowed(from, static_cast<ParcelStatus>(t)));
-            }
-            CHECK(allowedTargetsText(from) == "none (terminal)");
-        }
+        T1_CHECK(isTerminal(from) == terminal);
+        T1_CHECK((allowedTargetsText(from) == "none (terminal)") == terminal);
     }
-    CHECK(allowedTargetsText(ParcelStatus::Received) == "Pending, On Hold, Cancelled, Missing");
-    CHECK(allowedTargetsText(ParcelStatus::OnHold) == "Pending, Returned, Cancelled, Missing");
+    T1_CHECK(allowedTargetsText(ParcelStatus::Received) == "Pending, On Hold, Cancelled, Missing");
+    T1_CHECK(allowedTargetsText(ParcelStatus::OnHold) == "Pending, Returned, Cancelled, Missing");
 }
 
 // ---------------------------------------------------------------- strings
 void testStringUtil() {
-    CHECK(trim("") == "");
-    CHECK(trim("   ") == "");
-    CHECK(trim("  a b \t\r\n") == "a b");
-    CHECK(collapseSpaces("  Lim   Shu \t Ye ") == "Lim Shu Ye");
-    CHECK(collapseSpaces("") == "");
-    CHECK(toUpper("p00a-b") == "P00A-B");
-    CHECK(toLower("AbC") == "abc");
-    CHECK(equalsIgnoreCase("DHL", "dhl"));
-    CHECK(!equalsIgnoreCase("DHL", "dhls"));
-    CHECK(containsIgnoreCase("Lim Shu Ye", "shu"));
-    CHECK(containsIgnoreCase("abc", ""));
-    CHECK(!containsIgnoreCase("abc", "abcd"));
-    CHECK(isBlank("") && isBlank(" \t") && !isBlank(" a "));
+    T1_CHECK(trim("") == "");
+    T1_CHECK(trim("   ") == "");
+    T1_CHECK(trim("  a b \t\r\n") == "a b");
+    T1_CHECK(collapseSpaces("  Lim   Shu \t Ye ") == "Lim Shu Ye");
+    T1_CHECK(collapseSpaces("") == "");
+    T1_CHECK(toUpper("p00a-b") == "P00A-B");
+    T1_CHECK(toLower("AbC") == "abc");
+    T1_CHECK(equalsIgnoreCase("DHL", "dhl"));
+    T1_CHECK(!equalsIgnoreCase("DHL", "dhls"));
+    T1_CHECK(containsIgnoreCase("Lim Shu Ye", "shu"));
+    T1_CHECK(containsIgnoreCase("abc", ""));
+    T1_CHECK(!containsIgnoreCase("abc", "abcd"));
+    T1_CHECK(isBlank("") && isBlank(" \t") && !isBlank(" a "));
 
     int n = 77;
-    CHECK(parseInt("0", n) && n == 0);
-    CHECK(parseInt("42", n) && n == 42);
-    CHECK(parseInt("-5", n) && n == -5);
-    CHECK(parseInt("2147483647", n) && n == 2147483647);
-    CHECK(parseInt("-2147483648", n));
+    T1_CHECK(parseInt("0", n) && n == 0);
+    T1_CHECK(parseInt("42", n) && n == 42);
+    T1_CHECK(parseInt("-5", n) && n == -5);
+    T1_CHECK(parseInt("2147483647", n) && n == 2147483647);
+    T1_CHECK(parseInt("-2147483648", n));
     n = 77;
-    CHECK(!parseInt("", n) && n == 77);
-    CHECK(!parseInt("-", n));
-    CHECK(!parseInt("12a", n));
-    CHECK(!parseInt("1 2", n));
-    CHECK(!parseInt("+5", n));
-    CHECK(!parseInt("2147483648", n));
-    CHECK(!parseInt("-2147483649", n));
-    CHECK(!parseInt("99999999999999999999999", n));
-    CHECK(n == 77);
+    T1_CHECK(!parseInt("", n) && n == 77);
+    T1_CHECK(!parseInt("-", n));
+    T1_CHECK(!parseInt("12a", n));
+    T1_CHECK(!parseInt("1 2", n));
+    T1_CHECK(!parseInt("+5", n));
+    T1_CHECK(!parseInt("2147483648", n));
+    T1_CHECK(!parseInt("-2147483649", n));
+    T1_CHECK(!parseInt("99999999999999999999999", n));
+    T1_CHECK(n == 77);
 
-    CHECK(!hasForbiddenChars("Hello world-1."));
-    CHECK(hasForbiddenChars("a,b"));
-    CHECK(hasForbiddenChars("say \"hi\""));
-    CHECK(hasForbiddenChars("tab\there"));
+    T1_CHECK(!hasForbiddenChars("Hello world-1."));
+    T1_CHECK(hasForbiddenChars("a,b"));
+    T1_CHECK(hasForbiddenChars("say \"hi\""));
+    T1_CHECK(hasForbiddenChars("tab\there"));
 
-    CHECK(padRight("ab", 5) == "ab   ");
-    CHECK(padRight("abcdef", 3) == "abcdef");
-    CHECK(truncate("abcdefghij", 8) == "abcde...");
-    CHECK(truncate("abc", 8) == "abc");
-    CHECK(truncate("abcdef", 3) == "abc");
+    T1_CHECK(padRight("ab", 5) == "ab   ");
+    T1_CHECK(padRight("abcdef", 3) == "abcdef");
+    T1_CHECK(truncate("abcdefghij", 8) == "abcde...");
+    T1_CHECK(truncate("abc", 8) == "abc");
+    T1_CHECK(truncate("abcdef", 3) == "abc");
 }
 
 // ---------------------------------------------------------------- dates
 void testDateTime() {
-    CHECK(isValidIsoUtc("2025-01-04T10:00:00Z"));
-    CHECK(isValidIsoUtc("2024-02-29T00:00:00Z"));      // leap year
-    CHECK(isValidIsoUtc("2000-02-29T23:59:59Z"));      // divisible by 400
-    CHECK(!isValidIsoUtc("2023-02-29T00:00:00Z"));     // not a leap year
-    CHECK(!isValidIsoUtc("2100-02-29T00:00:00Z"));     // divisible by 100 but not 400
-    CHECK(!isValidIsoUtc("2025-13-01T00:00:00Z"));
-    CHECK(!isValidIsoUtc("2025-00-10T00:00:00Z"));
-    CHECK(!isValidIsoUtc("2025-04-31T00:00:00Z"));
-    CHECK(!isValidIsoUtc("2025-01-04T10:00:00"));      // no Z
-    CHECK(!isValidIsoUtc("2025-01-04t10:00:00Z"));     // lower-case t
-    CHECK(!isValidIsoUtc("2025-01-04T24:00:00Z"));
-    CHECK(!isValidIsoUtc("2025-01-04T10:60:00Z"));
-    CHECK(!isValidIsoUtc("2025-01-04T10:00:60Z"));
-    CHECK(!isValidIsoUtc("1999-12-31T23:59:59Z"));     // before 2000
-    CHECK(!isValidIsoUtc("2101-01-01T00:00:00Z"));     // after 2100
-    CHECK(!isValidIsoUtc("2025-01-0aT10:00:00Z"));
-    CHECK(!isValidIsoUtc(""));
+    T1_CHECK(isValidIsoUtc("2025-01-04T10:00:00Z"));
+    T1_CHECK(isValidIsoUtc("2024-02-29T00:00:00Z"));      // leap year
+    T1_CHECK(isValidIsoUtc("2000-02-29T23:59:59Z"));      // divisible by 400
+    T1_CHECK(!isValidIsoUtc("2023-02-29T00:00:00Z"));     // not a leap year
+    T1_CHECK(!isValidIsoUtc("2100-02-29T00:00:00Z"));     // divisible by 100 but not 400
+    T1_CHECK(!isValidIsoUtc("2025-13-01T00:00:00Z"));
+    T1_CHECK(!isValidIsoUtc("2025-00-10T00:00:00Z"));
+    T1_CHECK(!isValidIsoUtc("2025-04-31T00:00:00Z"));
+    T1_CHECK(!isValidIsoUtc("2025-01-04T10:00:00"));      // no Z
+    T1_CHECK(!isValidIsoUtc("2025-01-04t10:00:00Z"));     // lower-case t
+    T1_CHECK(!isValidIsoUtc("2025-01-04T24:00:00Z"));
+    T1_CHECK(!isValidIsoUtc("2025-01-04T10:60:00Z"));
+    T1_CHECK(!isValidIsoUtc("2025-01-04T10:00:60Z"));
+    T1_CHECK(!isValidIsoUtc("1999-12-31T23:59:59Z"));     // before 2000
+    T1_CHECK(!isValidIsoUtc("2101-01-01T00:00:00Z"));     // after 2100
+    T1_CHECK(!isValidIsoUtc("2025-01-0aT10:00:00Z"));
+    T1_CHECK(!isValidIsoUtc(""));
 
-    CHECK(isValidIsoUtc(nowUtcIso()));
-    CHECK(isFuture("2100-01-01T00:00:00Z"));
-    CHECK(!isFuture("2000-01-01T00:00:00Z"));
-    CHECK(!isFuture("garbage"));
+    T1_CHECK(isValidIsoUtc(nowUtcIso()));
+    T1_CHECK(isFuture("2100-01-01T00:00:00Z"));
+    T1_CHECK(!isFuture("2000-01-01T00:00:00Z"));
+    T1_CHECK(!isFuture("garbage"));
 
-    CHECK(compareIso("2025-01-04T10:00:00Z", "2025-01-04T10:00:01Z") == -1);
-    CHECK(compareIso("2025-01-04T10:00:00Z", "2025-01-04T10:00:00Z") == 0);
-    CHECK(compareIso("2026-01-01T00:00:00Z", "2025-12-31T23:59:59Z") == 1);
+    T1_CHECK(compareIso("2025-01-04T10:00:00Z", "2025-01-04T10:00:01Z") == -1);
+    T1_CHECK(compareIso("2025-01-04T10:00:00Z", "2025-01-04T10:00:00Z") == 0);
+    T1_CHECK(compareIso("2026-01-01T00:00:00Z", "2025-12-31T23:59:59Z") == 1);
 
-    CHECK(daysBetween("2025-01-01T00:00:00Z", "2025-01-04T23:00:00Z") == 3);
-    CHECK(daysBetween("2025-01-04T00:00:00Z", "2025-01-01T00:00:00Z") == -3);
-    CHECK(daysBetween("2024-02-28T00:00:00Z", "2024-03-01T00:00:00Z") == 2);   // leap year
-    CHECK(daysBetween("2023-02-28T00:00:00Z", "2023-03-01T00:00:00Z") == 1);
-    CHECK(daysBetween("2000-01-01T00:00:00Z", "2001-01-01T00:00:00Z") == 366);
-    CHECK(daysBetween("2025-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == 365);
-    CHECK(daysBetween("2025-05-05T05:05:05Z", "2025-05-05T05:05:05Z") == 0);
-    CHECK(daysBetween("bad", "2025-01-01T00:00:00Z") == 0);
+    // normalizeDateTimeInput: three accepted forms, always canonical output.
+    string iso = "unchanged";
+    T1_CHECK(normalizeDateTimeInput("2026-11-06 09:15", iso) && iso == "2026-11-06T09:15:00Z");
+    T1_CHECK(normalizeDateTimeInput("2026-11-06 09:15:30", iso) && iso == "2026-11-06T09:15:30Z");
+    T1_CHECK(normalizeDateTimeInput("2026-11-06T09:15:00Z", iso) && iso == "2026-11-06T09:15:00Z");
+    T1_CHECK(normalizeDateTimeInput("  2026-11-06 09:15  ", iso) && iso == "2026-11-06T09:15:00Z");
+    iso = "unchanged";
+    T1_CHECK(!normalizeDateTimeInput("2026/11/06 09:15", iso));
+    T1_CHECK(!normalizeDateTimeInput("2026-11-06 24:00", iso));
+    T1_CHECK(!normalizeDateTimeInput("2026-11-06 9:15", iso));       // missing leading zero
+    T1_CHECK(!normalizeDateTimeInput("2026-02-30 10:00", iso));      // not a real date
+    T1_CHECK(!normalizeDateTimeInput("2026-11-06T09:15", iso));      // 'T' form without seconds and Z
+    T1_CHECK(!normalizeDateTimeInput("", iso));
+    T1_CHECK(iso == "unchanged");                                    // untouched on every failure
 }
 
 // ---------------------------------------------------------------- validators
@@ -244,92 +273,326 @@ bool failsAsInvalid(const OpResult& r) {
 }
 
 void testValidator() {
-    CHECK(validateRequired("Name", "x").ok);
-    CHECK(failsAsMissing(validateRequired("Name", "   ")));
-    CHECK(containsIgnoreCase(validateRequired("Name", "").message, "Name is required"));
+    T1_CHECK(validateRequired("Name", "x").ok);
+    T1_CHECK(failsAsMissing(validateRequired("Name", "   ")));
+    T1_CHECK(containsIgnoreCase(validateRequired("Name", "").message, "Name is required"));
 
-    CHECK(normalizeParcelId("  p000000aa ") == "P000000AA");
-    CHECK(normalizeName("  Lim   Shu  Ye ") == "Lim Shu Ye");
+    T1_CHECK(normalizeParcelId("  p000000aa ") == "P000000AA");
+    T1_CHECK(normalizeName("  Lim   Shu  Ye ") == "Lim Shu Ye");
 
-    // Parcel ID
-    CHECK(validateParcelId("P000000AA").ok);
-    CHECK(validateParcelId(" p123456zz ").ok);
-    CHECK(failsAsMissing(validateParcelId("")));
-    CHECK(failsAsInvalid(validateParcelId("P12345AA")));
-    CHECK(failsAsInvalid(validateParcelId("X000000AA")));
-    CHECK(failsAsInvalid(validateParcelId("P000000A1")));
-    CHECK(failsAsInvalid(validateParcelId("P0000000AA")));
+    // Parcel ID: team style (P + 4-6 digits) and brief style (P + 6 digits + 2 letters)
+    T1_CHECK(validateParcelId("P1001").ok);
+    T1_CHECK(validateParcelId("P000000AA").ok);
+    T1_CHECK(validateParcelId(" p123456zz ").ok);
+    T1_CHECK(validateParcelId("P123456").ok);
+    T1_CHECK(failsAsMissing(validateParcelId("")));
+    T1_CHECK(failsAsInvalid(validateParcelId("P12")));
+    T1_CHECK(failsAsInvalid(validateParcelId("X77")));
+    T1_CHECK(failsAsInvalid(validateParcelId("1001")));
+    T1_CHECK(failsAsInvalid(validateParcelId("P1001A")));
+    T1_CHECK(failsAsInvalid(validateParcelId("P1234567")));
+    T1_CHECK(failsAsInvalid(validateParcelId("P12345AA")));
+    T1_CHECK(failsAsInvalid(validateParcelId("X000000AA")));
+    T1_CHECK(failsAsInvalid(validateParcelId("P000000A1")));
+    T1_CHECK(failsAsInvalid(validateParcelId("P0000000AA")));
+    T1_CHECK(containsIgnoreCase(validateParcelId("X77").message, "P1001") &&
+             containsIgnoreCase(validateParcelId("X77").message, "P000000AA"));   // message shows both styles
 
-    // Recipient ID
-    CHECK(validateRecipientId("R000000").ok);
-    CHECK(validateRecipientId("r123456").ok);
-    CHECK(failsAsMissing(validateRecipientId("  ")));
-    CHECK(failsAsInvalid(validateRecipientId("R12345")));
-    CHECK(failsAsInvalid(validateRecipientId("S123456")));
-    CHECK(failsAsInvalid(validateRecipientId("R12345A")));
+    // Recipient ID: team style (REC + 3-6 digits) and brief style (R + 6 digits)
+    T1_CHECK(validateRecipientId("REC001").ok);
+    T1_CHECK(validateRecipientId("rec123456").ok);
+    T1_CHECK(validateRecipientId("R000000").ok);
+    T1_CHECK(validateRecipientId("r123456").ok);
+    T1_CHECK(failsAsMissing(validateRecipientId("  ")));
+    T1_CHECK(failsAsInvalid(validateRecipientId("R123")));
+    T1_CHECK(failsAsInvalid(validateRecipientId("REC")));
+    T1_CHECK(failsAsInvalid(validateRecipientId("REC12")));
+    T1_CHECK(failsAsInvalid(validateRecipientId("RE001")));
+    T1_CHECK(failsAsInvalid(validateRecipientId("R12345")));
+    T1_CHECK(failsAsInvalid(validateRecipientId("S123456")));
+    T1_CHECK(failsAsInvalid(validateRecipientId("R12345A")));
+    T1_CHECK(failsAsInvalid(validateRecipientId("REC1234567")));
+
+    // Both ID styles survive normalisation unchanged apart from case/spaces.
+    T1_CHECK(normalizeParcelId(" p1001 ") == "P1001");
+    T1_CHECK(normalizeRecipientId(" rec001 ") == "REC001");
+    T1_CHECK(normalizeRecipientId("r000000") == "R000000");
+
+    // ID generation helpers
+    T1_CHECK(formatParcelId(7) == "P0007");
+    T1_CHECK(formatParcelId(1061) == "P1061");
+    T1_CHECK(formatParcelId(123456) == "P123456");
+    long number = -1;
+    T1_CHECK(extractParcelNumber("P1001", number) && number == 1001);
+    T1_CHECK(extractParcelNumber("p0007", number) && number == 7);
+    T1_CHECK(extractParcelNumber(formatParcelId(1061), number) && number == 1061);
+    number = -1;
+    T1_CHECK(!extractParcelNumber("P1001AA", number));   // brief style has no counter value
+    T1_CHECK(!extractParcelNumber("P000000AA", number));
+    T1_CHECK(!extractParcelNumber("X77", number) && number == -1);
 
     // Recipient name
-    CHECK(validateRecipientName("Lim Shu Ye").ok);
-    CHECK(validateRecipientName("  O'Brien-Lee   Jr. ").ok);
-    CHECK(validateRecipientName("Ali bin/Abu").ok);
-    CHECK(failsAsMissing(validateRecipientName("")));
-    CHECK(failsAsInvalid(validateRecipientName("J0hn")));
-    CHECK(failsAsInvalid(validateRecipientName("Lim, Shu")));
-    CHECK(failsAsInvalid(validateRecipientName("A")));
-    CHECK(failsAsInvalid(validateRecipientName(string(51, 'a'))));
-    CHECK(failsAsInvalid(validateRecipientName("Say \"hi\"")));
+    T1_CHECK(validateRecipientName("Lim Shu Ye").ok);
+    T1_CHECK(validateRecipientName("  O'Brien-Lee   Jr. ").ok);
+    T1_CHECK(validateRecipientName("Ali bin/Abu").ok);
+    T1_CHECK(failsAsMissing(validateRecipientName("")));
+    T1_CHECK(failsAsInvalid(validateRecipientName("J0hn")));
+    T1_CHECK(failsAsInvalid(validateRecipientName("Lim, Shu")));
+    T1_CHECK(failsAsInvalid(validateRecipientName("A")));
+    T1_CHECK(failsAsInvalid(validateRecipientName(string(51, 'a'))));
+    T1_CHECK(failsAsInvalid(validateRecipientName("Say \"hi\"")));
 
     // Company
-    CHECK(validateCompany("DHL").ok);
-    CHECK(validateCompany("J&T Express").ok);
-    CHECK(validateCompany("City-Link").ok);
-    CHECK(failsAsMissing(validateCompany("")));
-    CHECK(failsAsInvalid(validateCompany("D")));
-    CHECK(failsAsInvalid(validateCompany("DH,L")));
-    CHECK(failsAsInvalid(validateCompany(string(31, 'a'))));
+    T1_CHECK(validateCompany("DHL").ok);
+    T1_CHECK(validateCompany("J&T Express").ok);
+    T1_CHECK(validateCompany("City-Link").ok);
+    T1_CHECK(failsAsMissing(validateCompany("")));
+    T1_CHECK(failsAsInvalid(validateCompany("D")));
+    T1_CHECK(failsAsInvalid(validateCompany("DH,L")));
+    T1_CHECK(failsAsInvalid(validateCompany(string(31, 'a'))));
+    T1_CHECK(validateCompany("SPX").ok);                  // not in the menu list, typed under "Other"
+    T1_CHECK(KNOWN_COMPANY_COUNT == 10);
+    for (int i = 0; i < KNOWN_COMPANY_COUNT; ++i) {
+        T1_CHECK(validateCompany(KNOWN_COMPANIES[i]).ok);   // every menu company passes its own rule
+    }
 
     // Arrival
-    CHECK(validateArrival("2025-01-04T10:00:00Z").ok);
-    CHECK(failsAsMissing(validateArrival("")));
-    CHECK(failsAsInvalid(validateArrival("2025-13-01T10:00:00Z")));
-    CHECK(failsAsInvalid(validateArrival("yesterday")));
-    CHECK(failsAsInvalid(validateArrival("2100-01-01T00:00:00Z")));   // in the future
+    T1_CHECK(validateArrival("2025-01-04T10:00:00Z").ok);
+    T1_CHECK(failsAsMissing(validateArrival("")));
+    T1_CHECK(failsAsInvalid(validateArrival("2025-13-01T10:00:00Z")));
+    T1_CHECK(failsAsInvalid(validateArrival("yesterday")));
+    T1_CHECK(failsAsInvalid(validateArrival("2100-01-01T00:00:00Z")));   // in the future
+    T1_CHECK(validateArrival("2026-11-06 09:15").ok);                    // workbook style, normalised on use
+    T1_CHECK(validateArrival("2026-11-06 09:15:30").ok);
+    T1_CHECK(failsAsInvalid(validateArrival("2026/11/06 09:15")));
+    T1_CHECK(failsAsInvalid(validateArrival("2026-11-06 24:00")));
+    T1_CHECK(failsAsInvalid(validateArrival("2026-11-06 9:15")));
+    T1_CHECK(failsAsInvalid(validateArrival("2026-02-30 10:00")));
+    T1_CHECK(failsAsInvalid(validateArrival("2100-01-01 00:00", true)));     // future rejected
+    T1_CHECK(validateArrival("2100-01-01 00:00", false).ok);                 // loaders skip the future check
+    T1_CHECK(failsAsInvalid(validateArrival("2100-13-01 00:00", false)));    // still must be a real date
+    T1_CHECK(failsAsMissing(validateArrival("", false)));
 
     // Remarks (optional)
-    CHECK(validateRemarks("").ok);
-    CHECK(validateRemarks("Box is dented").ok);
-    CHECK(failsAsInvalid(validateRemarks("a,b")));
-    CHECK(failsAsInvalid(validateRemarks(string(81, 'a'))));
-    CHECK(validateRemarks(string(80, 'a')).ok);
+    T1_CHECK(validateRemarks("").ok);
+    T1_CHECK(validateRemarks("Box is dented").ok);
+    T1_CHECK(failsAsInvalid(validateRemarks("a,b")));
+    T1_CHECK(failsAsInvalid(validateRemarks(string(81, 'a'))));
+    T1_CHECK(validateRemarks(string(80, 'a')).ok);
 }
 
 // ---------------------------------------------------------------- ParcelList
 void testParcelList() {
     {
         ParcelList empty(0);
-        CHECK(empty.count == 0);
-        CHECK(empty.items == nullptr);
-        CHECK(empty.at(0) == nullptr);
+        T1_CHECK(empty.count == 0);
+        T1_CHECK(empty.items == nullptr);
+        T1_CHECK(empty.at(0) == nullptr);
     }
     {
         ParcelList negative(-3);
-        CHECK(negative.count == 0 && negative.items == nullptr);
+        T1_CHECK(negative.count == 0 && negative.items == nullptr);
     }
     {
         Parcel parcels[5];
         ParcelList list(5);
-        CHECK(list.count == 5);
-        CHECK(list.at(0) == nullptr);   // starts as nullptr
+        T1_CHECK(list.count == 5);
+        T1_CHECK(list.at(0) == nullptr);   // starts as nullptr
         for (int i = 0; i < 5; ++i) {
             list.items[i] = &parcels[i];
         }
-        CHECK(list.at(0) == &parcels[0]);
-        CHECK(list.at(4) == &parcels[4]);
-        CHECK(list.at(5) == nullptr);
-        CHECK(list.at(-1) == nullptr);
+        T1_CHECK(list.at(0) == &parcels[0]);
+        T1_CHECK(list.at(4) == &parcels[4]);
+        T1_CHECK(list.at(5) == nullptr);
+        T1_CHECK(list.at(-1) == nullptr);
     }   // list destructor frees the array only; 'parcels' are destroyed normally by the block
     Parcel p;   // defaults
-    CHECK(p.status == ParcelStatus::Received && p.route == Route::None && p.type == ParcelType::Standard);
+    T1_CHECK(p.status == ParcelStatus::Received && p.route == Route::None && p.type == ParcelType::Standard);
+}
+
+// ---------------------------------------------------------------- LinkedQueue
+void fillQueue(LinkedQueue<int>& q, int from, int to) {
+    for (int i = from; i <= to; ++i) {
+        q.enqueue(i);
+    }
+}
+
+// Empties the queue and checks that it held exactly expected[0..n-1] in that order.
+bool drainEquals(LinkedQueue<int>& q, const int* expected, int n) {
+    int out = 0;
+    for (int i = 0; i < n; ++i) {
+        if (!q.dequeue(out) || out != expected[i]) {
+            return false;
+        }
+    }
+    return q.isEmpty() && q.size() == 0;
+}
+
+void testLinkedQueue() {
+    LinkedQueue<int> q;
+    int out = -7;
+    T1_CHECK(q.isEmpty() && q.size() == 0);
+    T1_CHECK(!q.dequeue(out) && !q.peek(out) && out == -7);   // empty: false and out untouched
+
+    for (int i = 0; i < 100; ++i) {
+        T1_CHECK(q.enqueue(i) && q.size() == i + 1);
+    }
+    T1_CHECK(q.peek(out) && out == 0 && q.size() == 100);     // peek does not remove
+    for (int i = 0; i < 100; ++i) {                           // FIFO order
+        T1_CHECK(q.dequeue(out) && out == i && q.size() == 99 - i);
+    }
+    T1_CHECK(q.isEmpty() && !q.dequeue(out));
+    T1_CHECK(q.enqueue(5) && q.peek(out) && out == 5 && q.dequeue(out) && q.isEmpty());   // tail was reset
+
+    // remove: head, tail, middle, only element, missing value, duplicates
+    const int noHead[] = {2, 3, 4, 5};
+    fillQueue(q, 1, 5);
+    T1_CHECK(q.remove(1) && q.size() == 4 && drainEquals(q, noHead, 4));
+    const int noTail[] = {1, 2, 3, 4, 9};
+    fillQueue(q, 1, 5);
+    T1_CHECK(q.remove(5) && q.enqueue(9) && drainEquals(q, noTail, 5));   // enqueue after removing the tail
+    const int noMiddle[] = {1, 2, 4, 5};
+    fillQueue(q, 1, 5);
+    T1_CHECK(q.remove(3) && drainEquals(q, noMiddle, 4));
+    q.enqueue(7);
+    T1_CHECK(q.remove(7) && q.isEmpty() && q.size() == 0 && !q.peek(out));
+    T1_CHECK(q.enqueue(8) && q.dequeue(out) && out == 8);                  // works after removing the only element
+    fillQueue(q, 1, 3);
+    T1_CHECK(!q.remove(99) && q.size() == 3);                              // missing value: nothing changes
+    T1_CHECK(q.contains(2) && !q.contains(99));
+    q.clear();
+    T1_CHECK(q.isEmpty() && !q.contains(1));
+    const int firstDuplicate[] = {2, 1};
+    q.enqueue(1);
+    q.enqueue(2);
+    q.enqueue(1);
+    T1_CHECK(q.remove(1) && drainEquals(q, firstDuplicate, 2));            // only the FIRST match goes
+
+    // forEach: front-to-back order, queue unchanged
+    int seen[5];
+    int count = 0;
+    fillQueue(q, 10, 14);
+    q.forEach([&](const int& v) { seen[count++] = v; });
+    T1_CHECK(count == 5 && seen[0] == 10 && seen[4] == 14 && q.size() == 5);
+    q.clear();
+
+    LinkedQueue<string> words;   // a non-trivial element type
+    string word;
+    words.enqueue("first");
+    words.enqueue("second");
+    T1_CHECK(words.remove("first") && words.dequeue(word) && word == "second" && words.isEmpty());
+}
+
+// ---------------------------------------------------------------- LinkedStack
+void testLinkedStack() {
+    LinkedStack<int> s;
+    int out = -7;
+    T1_CHECK(s.isEmpty() && s.size() == 0);
+    T1_CHECK(!s.pop(out) && !s.peek(out) && out == -7);       // empty: false and out untouched
+
+    for (int i = 0; i < 100; ++i) {
+        T1_CHECK(s.push(i) && s.size() == i + 1);
+    }
+    T1_CHECK(s.peek(out) && out == 99 && s.size() == 100);    // peek does not remove
+    for (int i = 99; i >= 0; --i) {                           // LIFO order
+        T1_CHECK(s.pop(out) && out == i && s.size() == i);
+    }
+    T1_CHECK(s.isEmpty() && !s.pop(out));
+
+    // forEachTopDown: visits top first, then restores the original order
+    int seen[5];
+    int count = 0;
+    for (int i = 1; i <= 5; ++i) {
+        s.push(i);
+    }
+    forEachTopDown(s, [&](const int& v) { seen[count++] = v; });
+    T1_CHECK(count == 5 && seen[0] == 5 && seen[1] == 4 && seen[4] == 1);
+    T1_CHECK(s.size() == 5 && s.peek(out) && out == 5);
+    for (int expected = 5; expected >= 1; --expected) {       // pop order unchanged by the traversal
+        T1_CHECK(s.pop(out) && out == expected);
+    }
+    count = 0;
+    forEachTopDown(s, [&](const int&) { ++count; });          // empty stack: fn never called
+    T1_CHECK(count == 0 && s.isEmpty());
+
+    s.push(1);
+    s.push(2);
+    s.clear();
+    T1_CHECK(s.isEmpty() && s.size() == 0 && !s.pop(out));
+
+    LinkedStack<string> words;
+    string word;
+    words.push("a");
+    words.push("b");
+    T1_CHECK(words.peek(word) && word == "b" && words.pop(word) && words.pop(word) && word == "a");
+}
+
+// ---------------------------------------------------------------- CircularQueue
+void testCircularQueue() {
+    CircularQueue<int> c(4);
+    int out = -7;
+    T1_CHECK(c.capacity() == 4 && c.size() == 0 && c.isEmpty() && !c.isFull());
+    T1_CHECK(!c.dequeue(out) && !c.peek(out) && !c.getAt(0, out) && out == -7);
+
+    for (int i = 1; i <= 4; ++i) {
+        T1_CHECK(c.enqueue(i) && c.size() == i);
+    }
+    T1_CHECK(c.isFull() && !c.enqueue(5) && c.size() == 4);   // full: rejected, nothing changed
+    T1_CHECK(c.peek(out) && out == 1);
+    T1_CHECK(c.dequeue(out) && out == 1 && c.dequeue(out) && out == 2);
+    T1_CHECK(c.enqueue(5) && c.enqueue(6) && c.isFull());     // these two wrap around the end of the array
+    const int expectedOrder[] = {3, 4, 5, 6};
+    for (int i = 0; i < 4; ++i) {
+        T1_CHECK(c.getAt(i, out) && out == expectedOrder[i]);
+    }
+    T1_CHECK(!c.getAt(4, out) && !c.getAt(-1, out));
+    for (int i = 0; i < 4; ++i) {
+        T1_CHECK(c.dequeue(out) && out == expectedOrder[i]);
+    }
+    T1_CHECK(c.isEmpty() && c.size() == 0);
+
+    // enqueueOverwrite keeps the newest N
+    CircularQueue<int> recent(3);
+    for (int i = 1; i <= 5; ++i) {
+        recent.enqueueOverwrite(i);
+    }
+    T1_CHECK(recent.size() == 3 && recent.isFull());
+    T1_CHECK(recent.getAt(0, out) && out == 3 && recent.getAt(1, out) && out == 4 && recent.getAt(2, out) && out == 5);
+
+    // capacity 1 (also the clamp for capacity < 1)
+    CircularQueue<int> one(1);
+    one.enqueueOverwrite(1);
+    one.enqueueOverwrite(2);
+    T1_CHECK(one.size() == 1 && one.peek(out) && out == 2);
+    T1_CHECK(one.dequeue(out) && out == 2 && one.isEmpty() && one.enqueue(3) && !one.enqueue(4));
+    CircularQueue<int> clamped(0);
+    T1_CHECK(clamped.capacity() == 1);
+
+    // 10,000 enqueue/dequeue cycles: the indexes wrap many times and the order never drifts
+    CircularQueue<int> ring(5);
+    int nextIn = 0;
+    int nextOut = 0;
+    bool ok = true;
+    for (int i = 0; i < 3; ++i) {
+        ring.enqueue(nextIn++);
+    }
+    for (int cycle = 0; cycle < 10000; ++cycle) {
+        ring.enqueue(nextIn++);
+        if (!ring.dequeue(out) || out != nextOut++ || ring.size() != 3) {
+            ok = false;
+        }
+    }
+    T1_CHECK(ok);
+
+    ring.clear();
+    T1_CHECK(ring.isEmpty() && ring.enqueue(42) && ring.peek(out) && out == 42);   // reusable after clear
+
+    CircularQueue<string> words(2);
+    string word;
+    words.enqueueOverwrite("a");
+    words.enqueueOverwrite("b");
+    words.enqueueOverwrite("c");
+    T1_CHECK(words.getAt(0, word) && word == "b" && words.getAt(1, word) && word == "c");
 }
 
 }  // namespace
@@ -346,7 +609,22 @@ int runSelfTests() {
     testValidator();
     testParcelList();
 
+    beginSuite("LinkedQueue");
+    testLinkedQueue();
+    beginSuite("LinkedStack");
+    testLinkedStack();
+    beginSuite("CircularQueue");
+    testCircularQueue();
+
     cout << g_checks << " checks, " << g_failures << " failures\n";
+
+#if defined(_MSC_VER) && defined(_DEBUG)
+    // Report only: every structure above lived in a scope that has ended, so nothing should be left on
+    // the heap. Any leak is printed here (send the report to stdout so it also shows in redirected runs).
+    _CrtSetReportMode(_CRT_WARN, _CRTDBG_MODE_FILE);
+    _CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDOUT);
+    _CrtDumpMemoryLeaks();
+#endif
     return g_failures == 0 ? 0 : 1;
 }
 
