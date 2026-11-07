@@ -1,0 +1,936 @@
+﻿=== Task 5: Parcel Category Organisation Module ===
+Use AVL self-balancing tree? (y = AVL, n = plain BST): 
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: No parcel records stored (structure is empty).
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to search: [NOT FOUND] Parcel P000001AA does not exist.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to update: [ERROR] Cannot update: the parcel structure is empty.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to delete: [ERROR] Cannot delete: the parcel structure is empty.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: No parcel records stored (structure is empty).
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: No parcel records stored (structure is empty).
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Sample parcels loaded (7 records).
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID  Recip. ID Recipient Name    Company   Type/Category            Service               Arrival               Status
+---------------------------------------------------------------------------------------------------------------------------------------
+P000001AD  R000004   Shu Zinn          DHL       Large Parcel             None                  2025-01-04T10:15:00Z  Processing
+P000002AB  R000002   Ker Jong          J&T       Fragile Parcel           None                  2025-01-04T10:05:00Z  Pending
+P000003AE  R000005   Amy Chan          Pos Laju  Standard Parcel          None                  2025-01-04T10:20:00Z  Received
+P000005AA  R000001   Lim Shu Ye        DHL       Standard Parcel          None                  2025-01-04T10:00:00Z  Received
+P000007AF  R000006   Brian Nelson      DHL       Special-Handling Parcel  None                  2025-01-04T10:25:00Z  Pending
+P000008AC  R000003   Sean Tan          FedEx     Document                 None                  2025-01-04T10:10:00Z  Received
+P000009AG  R000007   Amina Abu         J&T       Document                 None                  2025-01-04T10:30:00Z  Received
+7 record(s) shown.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Level 1: P000005AA  
+Level 2: P000002AB  P000008AC  
+Level 3: P000001AD  P000003AE  P000007AF  P000009AG  
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel organisation structure (right branch on top, root at left):
+            P000009AG
+      P000008AC
+            P000007AF
+P000005AA
+            P000003AE
+      P000002AB
+            P000001AD
+Mode: AVL (self-balancing) | Records: 7 | Height: 3
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID  Recip. ID Recipient Name    Company   Type/Category            Service               Arrival               Status
+---------------------------------------------------------------------------------------------------------------------------------------
+P000005AA  R000001   Lim Shu Ye        DHL       Standard Parcel          None                  2025-01-04T10:00:00Z  Received
+P000002AB  R000002   Ker Jong          J&T       Fragile Parcel           None                  2025-01-04T10:05:00Z  Pending
+P000001AD  R000004   Shu Zinn          DHL       Large Parcel             None                  2025-01-04T10:15:00Z  Processing
+P000003AE  R000005   Amy Chan          Pos Laju  Standard Parcel          None                  2025-01-04T10:20:00Z  Received
+P000008AC  R000003   Sean Tan          FedEx     Document                 None                  2025-01-04T10:10:00Z  Received
+P000007AF  R000006   Brian Nelson      DHL       Special-Handling Parcel  None                  2025-01-04T10:25:00Z  Pending
+P000009AG  R000007   Amina Abu         J&T       Document                 None                  2025-01-04T10:30:00Z  Received
+7 record(s) shown.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID  Recip. ID Recipient Name    Company   Type/Category            Service               Arrival               Status
+---------------------------------------------------------------------------------------------------------------------------------------
+P000001AD  R000004   Shu Zinn          DHL       Large Parcel             None                  2025-01-04T10:15:00Z  Processing
+P000003AE  R000005   Amy Chan          Pos Laju  Standard Parcel          None                  2025-01-04T10:20:00Z  Received
+P000002AB  R000002   Ker Jong          J&T       Fragile Parcel           None                  2025-01-04T10:05:00Z  Pending
+P000007AF  R000006   Brian Nelson      DHL       Special-Handling Parcel  None                  2025-01-04T10:25:00Z  Pending
+P000009AG  R000007   Amina Abu         J&T       Document                 None                  2025-01-04T10:30:00Z  Received
+P000008AC  R000003   Sean Tan          FedEx     Document                 None                  2025-01-04T10:10:00Z  Received
+P000005AA  R000001   Lim Shu Ye        DHL       Standard Parcel          None                  2025-01-04T10:00:00Z  Received
+7 record(s) shown.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcels per category:
+  Standard Parcel          2
+  Large Parcel             1
+  Fragile Parcel           1
+  Document                 2
+  Special-Handling Parcel  1
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Category:
+  1. Standard Parcel
+  2. Large Parcel
+  3. Fragile Parcel
+  4. Document
+  5. Special-Handling Parcel
+Choice: Parcel ID  Recip. ID Recipient Name    Company   Type/Category            Service               Arrival               Status
+---------------------------------------------------------------------------------------------------------------------------------------
+P000008AC  R000003   Sean Tan          FedEx     Document                 None                  2025-01-04T10:10:00Z  Received
+P000009AG  R000007   Amina Abu         J&T       Document                 None                  2025-01-04T10:30:00Z  Received
+2 record(s) shown.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID (P000000AA): Recipient ID (R000000): Recipient Name: Delivery Company: Parcel Type / Category:
+  1. Standard Parcel
+  2. Large Parcel
+  3. Fragile Parcel
+  4. Document
+  5. Special-Handling Parcel
+Choice: Arrival (2025-01-04T10:00:00Z): Parcel Status:
+  1. Received
+  2. Pending
+  3. Processing
+  4. Ready for Collection
+  5. Out for Delivery
+  6. Collected
+  7. Returned
+  8. Missing
+  9. Cancelled
+  10. On Hold
+Choice: [ERROR] Invalid Arrival Date/Time (expected 2025-01-04T10:00:00Z).
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID (P000000AA): Recipient ID (R000000): Recipient Name: Delivery Company: Parcel Type / Category:
+  1. Standard Parcel
+  2. Large Parcel
+  3. Fragile Parcel
+  4. Document
+  5. Special-Handling Parcel
+Choice: Arrival (2025-01-04T10:00:00Z): Parcel Status:
+  1. Received
+  2. Pending
+  3. Processing
+  4. Ready for Collection
+  5. Out for Delivery
+  6. Collected
+  7. Returned
+  8. Missing
+  9. Cancelled
+  10. On Hold
+Choice: [OK] Parcel P000035HH inserted successfully.
+  Parcel ID       : P000035HH
+  Recipient ID    : R000222
+  Recipient Name  : Nur Aina
+  Delivery Company: DHL
+  Type / Category : Document
+  Service Type    : None
+  Arrival         : 2024-02-29T09:00:00Z
+  Status          : Received
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID (P000000AA): Recipient ID (R000000): Recipient Name: Delivery Company: Parcel Type / Category:
+  1. Standard Parcel
+  2. Large Parcel
+  3. Fragile Parcel
+  4. Document
+  5. Special-Handling Parcel
+Choice: Arrival (2025-01-04T10:00:00Z): Parcel Status:
+  1. Received
+  2. Pending
+  3. Processing
+  4. Ready for Collection
+  5. Out for Delivery
+  6. Collected
+  7. Returned
+  8. Missing
+  9. Cancelled
+  10. On Hold
+Choice: [ERROR] Duplicate Parcel ID: P000005AA already exists.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID (P000000AA): Recipient ID (R000000): Recipient Name: Delivery Company: Parcel Type / Category:
+  1. Standard Parcel
+  2. Large Parcel
+  3. Fragile Parcel
+  4. Document
+  5. Special-Handling Parcel
+Choice: Arrival (2025-01-04T10:00:00Z): Parcel Status:
+  1. Received
+  2. Pending
+  3. Processing
+  4. Ready for Collection
+  5. Out for Delivery
+  6. Collected
+  7. Returned
+  8. Missing
+  9. Cancelled
+  10. On Hold
+Choice: [ERROR] Invalid Parcel ID (expected P000000AA, e.g. P000123AB).
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID (P000000AA): Recipient ID (R000000): Recipient Name: Delivery Company: Parcel Type / Category:
+  1. Standard Parcel
+  2. Large Parcel
+  3. Fragile Parcel
+  4. Document
+  5. Special-Handling Parcel
+Choice: Arrival (2025-01-04T10:00:00Z): Parcel Status:
+  1. Received
+  2. Pending
+  3. Processing
+  4. Ready for Collection
+  5. Out for Delivery
+  6. Collected
+  7. Returned
+  8. Missing
+  9. Cancelled
+  10. On Hold
+Choice: [ERROR] Invalid Recipient Name (letters, spaces, - . ' only; max 50).
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID (P000000AA): Recipient ID (R000000): Recipient Name: Delivery Company: Parcel Type / Category:
+  1. Standard Parcel
+  2. Large Parcel
+  3. Fragile Parcel
+  4. Document
+  5. Special-Handling Parcel
+Choice: Arrival (2025-01-04T10:00:00Z): Parcel Status:
+  1. Received
+  2. Pending
+  3. Processing
+  4. Ready for Collection
+  5. Out for Delivery
+  6. Collected
+  7. Returned
+  8. Missing
+  9. Cancelled
+  10. On Hold
+Choice: [ERROR] Incomplete parcel information: no field may be empty.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to search: [FOUND]
+  Parcel ID       : P000008AC
+  Recipient ID    : R000003
+  Recipient Name  : Sean Tan
+  Delivery Company: FedEx
+  Type / Category : Document
+  Service Type    : None
+  Arrival         : 2025-01-04T10:10:00Z
+  Status          : Received
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to search: [NOT FOUND] Parcel P000099ZZ does not exist.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to search: [ERROR] Invalid Parcel ID (expected P000000AA).
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to update: Enter new details (Parcel ID may be changed):
+Parcel ID (P000000AA): Recipient ID (R000000): Recipient Name: Delivery Company: Parcel Type / Category:
+  1. Standard Parcel
+  2. Large Parcel
+  3. Fragile Parcel
+  4. Document
+  5. Special-Handling Parcel
+Choice: Arrival (2025-01-04T10:00:00Z): Parcel Status:
+  1. Received
+  2. Pending
+  3. Processing
+  4. Ready for Collection
+  5. Out for Delivery
+  6. Collected
+  7. Returned
+  8. Missing
+  9. Cancelled
+  10. On Hold
+Choice: [OK] Parcel P000008AC updated successfully.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to update: Enter new details (Parcel ID may be changed):
+Parcel ID (P000000AA): Recipient ID (R000000): Recipient Name: Delivery Company: Parcel Type / Category:
+  1. Standard Parcel
+  2. Large Parcel
+  3. Fragile Parcel
+  4. Document
+  5. Special-Handling Parcel
+Choice: Arrival (2025-01-04T10:00:00Z): Parcel Status:
+  1. Received
+  2. Pending
+  3. Processing
+  4. Ready for Collection
+  5. Out for Delivery
+  6. Collected
+  7. Returned
+  8. Missing
+  9. Cancelled
+  10. On Hold
+Choice: [OK] Parcel P000008AC updated and re-keyed as P000045XX.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to update: Enter new details (Parcel ID may be changed):
+Parcel ID (P000000AA): Recipient ID (R000000): Recipient Name: Delivery Company: Parcel Type / Category:
+  1. Standard Parcel
+  2. Large Parcel
+  3. Fragile Parcel
+  4. Document
+  5. Special-Handling Parcel
+Choice: Arrival (2025-01-04T10:00:00Z): Parcel Status:
+  1. Received
+  2. Pending
+  3. Processing
+  4. Ready for Collection
+  5. Out for Delivery
+  6. Collected
+  7. Returned
+  8. Missing
+  9. Cancelled
+  10. On Hold
+Choice: [ERROR] Cannot change key: Parcel ID P000005AA already exists.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to update: [ERROR] Cannot update: Parcel P000099ZZ does not exist.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel organisation structure (right branch on top, root at left):
+                  P000045XX
+            P000035HH
+      P000009AG
+            P000007AF
+P000005AA
+            P000003AE
+      P000002AB
+            P000001AD
+Mode: AVL (self-balancing) | Records: 8 | Height: 4
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to delete: [OK] Parcel P000001AD deleted successfully.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to delete: [OK] Parcel P000007AF deleted successfully.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel organisation structure (right branch on top, root at left):
+            P000045XX
+      P000035HH
+            P000009AG
+P000005AA
+            P000003AE
+      P000002AB
+Mode: AVL (self-balancing) | Records: 6 | Height: 3
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to delete: [OK] Parcel P000005AA deleted successfully.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel organisation structure (right branch on top, root at left):
+            P000045XX
+      P000035HH
+P000009AG
+            P000003AE
+      P000002AB
+Mode: AVL (self-balancing) | Records: 5 | Height: 3
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to delete: [ERROR] Invalid Parcel ID (expected P000000AA).
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Parcel ID to delete: [ERROR] Cannot delete: Parcel P000099ZZ does not exist.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: File name (e.g. parcels.csv): [OK] 5 record(s) saved to 'test_save.csv'.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: File name (e.g. data/task5_sample_parcels.csv):   Line 1 skipped: Duplicate Parcel ID: P000009AG already exists.
+  Line 2 skipped: Duplicate Parcel ID: P000002AB already exists.
+  Line 3 skipped: Duplicate Parcel ID: P000003AE already exists.
+  Line 4 skipped: Duplicate Parcel ID: P000035HH already exists.
+  Line 5 skipped: Duplicate Parcel ID: P000045XX already exists.
+[ERROR] 0 record(s) loaded from 'test_save.csv', 5 skipped.
+
+--- Parcel Category Organisation (AVL) ---
+1. Insert parcel
+2. Search parcel
+3. Update parcel
+4. Delete parcel
+5. Display inorder (sorted by Parcel ID)
+6. Display preorder
+7. Display postorder
+8. Display level-order
+9. Show tree structure
+10. Show category summary
+11. Display one category
+12. Load sample data
+13. Save to file
+14. Load from file
+0. Exit
+Select: Exiting Task 5.
