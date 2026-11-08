@@ -1,6 +1,6 @@
 // Task1MenuMaintain.cpp
 // Purpose: menu 4 (edit details, collected/delivered, return, cancel, report missing, remove record)
-// and the reports 5.2-5.4. The menu only asks and prints; every change is made by ParcelService.
+// (the reports of menu 5 are in Task1MenuReports.cpp). The menu only asks and prints; every change is made by ParcelService.
 // Each action: ask for the Parcel ID -> show the parcel -> ask for what is needed -> confirm destructive
 // actions -> call the service -> print the result ("Parcel X: old -> new" for a status change).
 #include "Task1MenuMaintain.hpp"
@@ -142,7 +142,7 @@ void editFlow(ParcelService& service) {
     }
     const OpResult result = service.updateParcelDetails(id, edit);
     if (result.ok) {
-        printInfo(result.message);
+        printOk(result.message);
     } else {
         printError(result.message);
     }
@@ -199,42 +199,10 @@ void removeFlow(ParcelService& service) {
     }
     const OpResult result = service.removeRecord(id);
     if (result.ok) {
-        printInfo(result.message);
+        printOk(result.message);
     } else {
         printError(result.message);
     }
-}
-
-// ---------------------------------------------------------------- reports
-void processedReport(const ParcelService& service) {
-    ParcelList processed = service.processedParcels();
-    if (processed.count == 0) {
-        printInfo("No parcels are waiting for hand-over (Ready for Collection / Out for Delivery).");
-        return;
-    }
-    sortParcels(processed, SortKey::Arrival, true);
-    printParcelTable(processed, 0, processed.count);
-}
-
-void recordsReport(ParcelService& service) {
-    ArchiveEntry* entries = nullptr;
-    const int count = service.getArchiveEntries(entries);
-    if (count == 0) {
-        printInfo("No parcel has been completed, returned, reported missing or cancelled yet.");
-        return;
-    }
-    printArchiveTable(entries, count);
-    delete[] entries;   // getArchiveEntries hands the array to the caller
-}
-
-void summaryReport(const ParcelService& service) {
-    if (service.totalParcels() == 0) {
-        printInfo("No parcels have been registered yet.");
-        return;
-    }
-    int counts[PARCEL_STATUS_COUNT];
-    service.statusCounts(counts);
-    printStatusSummary(counts, service.totalParcels());
 }
 
 }  // namespace
@@ -245,7 +213,7 @@ void runMaintainMenu(ParcelService& service) {
         cout << "1. Edit parcel details\n2. Mark collected / delivered\n3. Return to sender\n"
              << "4. Cancel a parcel\n5. Report a parcel missing\n6. Remove a record\n0. Back\n";
         int choice = 0;
-        if (!readMenuChoice("Choice: ", 0, 6, choice) || choice == 0) {
+        if (!readMenuChoice("Enter choice [0-6]: ", 0, 6, choice) || choice == 0) {
             return;
         }
         if (service.totalParcels() == 0) {
@@ -266,28 +234,6 @@ void runMaintainMenu(ParcelService& service) {
             removeFlow(service);
         }
         autosave(service);   // every action above may have changed or removed a parcel
-    }
-}
-
-void runReportsMenu(ParcelService& service) {
-    while (true) {
-        printHeader("REPORTS & RECORDS");
-        cout << "1. Pending parcels (priority order)\n2. Processed parcels (ready / out for delivery)\n"
-             << "3. Completed / returned / missing / cancelled records\n4. Summary counts by status\n"
-             << "5. Data-structure statistics\n0. Back\n";
-        int choice = 0;
-        if (!readMenuChoice("Choice: ", 0, 5, choice) || choice == 0) {
-            return;
-        }
-        if (choice == 2) {
-            processedReport(service);
-        } else if (choice == 3) {
-            recordsReport(service);
-        } else if (choice == 4) {
-            summaryReport(service);
-        } else {
-            printInfo("Not implemented yet.");   // 5.1 and 5.5 come in Phase 11
-        }
     }
 }
 

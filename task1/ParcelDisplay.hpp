@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Parcel.hpp"
+#include "ParcelService.hpp"
 #include "ParcelStorage.hpp"
 #include "RecipientDirectory.hpp"
 using namespace std;
@@ -58,8 +59,12 @@ void printRecipientDetail(const RecipientRecord& record);
 // ("and K more" if there are others). Used after loading, importing and at start-up.
 void printLoadReport(const string& what, const LoadReport& report, int maxWarnings);
 
-// One-line messages. printError puts "[ERROR] " in front of every line of a multi-line message.
+// The "data-structure statistics" screen: one line per measure, each labelled with its structure.
+void printStructureStats(const StructureStats& stats);
+
+// One-line messages: [INFO] information, [OK] something was done, [ERROR] it was refused. printError puts "[ERROR] " in front of every line of a multi-line message.
 void printError(const string& message);
 void printInfo(const string& message);
+void printOk(const string& message);
 
 }  // namespace task1

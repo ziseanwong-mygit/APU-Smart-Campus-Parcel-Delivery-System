@@ -29,6 +29,7 @@
 #include "Sorting.hpp"
 #include "StatusRules.hpp"
 #include "StringUtil.hpp"
+#include "Task1ApiInternal.hpp"
 #include "Validator.hpp"
 using namespace std;
 
@@ -2928,9 +2929,106 @@ void testExceptions() {
     testExceptionFilesAndStorage();
 }
 
+// ---------------------------------------------------------------- Api and statistics
+void testApiQueries() {
+    ParcelService service;
+    const Population pop = populate(service);
+    // parcelExists
+    T1_CHECK(parcelExistsIn(service, pop.pending));
+    T1_CHECK(parcelExistsIn(service, "  p" + pop.pending.substr(1) + " "));   // lower case, spaces around
+    T1_CHECK(!parcelExistsIn(service, "P9999") && !parcelExistsIn(service, "") && !parcelExistsIn(service, "nonsense"));
+    // getParcelStatus
+    string status = "unchanged";
+    T1_CHECK(getParcelStatusIn(service, pop.ready, status) && status == "Ready for Collection");
+    T1_CHECK(getParcelStatusIn(service, pop.onHold, status) && status == "On Hold");
+    T1_CHECK(getParcelStatusIn(service, pop.collected, status) && status == "Collected");
+    status = "unchanged";
+    T1_CHECK(!getParcelStatusIn(service, "P9999", status) && status == "unchanged");
+    // getParcelSummary
+    const Parcel* pending = service.findById(pop.pending);
+    string line = "unchanged";
+    T1_CHECK(pending != nullptr && getParcelSummaryIn(service, pop.pending, line));
+    const string expected = pop.pending + " | Tan Ah Kow (REC901) | Standard Parcel | Pending | " + toDisplay(pending->route);
+    T1_CHECK_MSG(line == expected, line.c_str());
+    line = "unchanged";
+    T1_CHECK(!getParcelSummaryIn(service, "P9999", line) && line == "unchanged");
+}
+
+void testApiCopies() {
+    ParcelService empty;
+    Parcel* none = reinterpret_cast<Parcel*>(1);   // must be reset to nullptr
+    T1_CHECK(copyAllParcelsIn(empty, none) == 0 && none == nullptr);
+
+    ParcelService service;
+    populate(service);
+    Parcel* copies = nullptr;
+    const int count = copyAllParcelsIn(service, copies);
+    T1_CHECK(count == service.totalParcels() && copies != nullptr);
+    bool sameFields = true;
+    bool byArrival = true;
+    for (int i = 0; i < count; ++i) {
+        const Parcel* original = service.findById(copies[i].parcelId);
+        sameFields = sameFields && original != nullptr && sameParcel(*original, copies[i]) && original != &copies[i];
+        byArrival = byArrival && (i == 0 || compareIso(copies[i - 1].arrivalDateTime, copies[i].arrivalDateTime) <= 0);
+    }
+    T1_CHECK(sameFields && byArrival);
+    // the copies are independent: changing one does not change the service's parcel
+    const string id = copies[0].parcelId;
+    const string before = service.findById(id)->recipientName;
+    copies[0].recipientName = "Changed Copy";
+    T1_CHECK(service.findById(id)->recipientName == before);
+    delete[] copies;
+
+    // oldest arrival first, even when the parcels were registered newest first (the registry itself keeps no order)
+    ParcelService reversed;
+    const char* const arrivals[] = {"2025-01-09T10:00:00Z", "2025-01-08T10:00:00Z", "2025-01-07T10:00:00Z",
+                                    "2025-01-06T10:00:00Z", "2025-01-05T10:00:00Z", "2025-01-04T10:00:00Z"};
+    for (int i = 0; i < 6; ++i) {
+        registerTyped(reversed, ParcelType::Standard, arrivals[i]);
+    }
+    Parcel* ordered = nullptr;
+    T1_CHECK(copyAllParcelsIn(reversed, ordered) == 6);
+    for (int i = 0; i < 6; ++i) {
+        T1_CHECK(ordered != nullptr && ordered[i].arrivalDateTime == arrivals[5 - i]);
+    }
+    delete[] ordered;
+
+    Parcel one;
+    T1_CHECK(getParcelCopyIn(service, id, one) && one.parcelId == id && one.recipientName == before);
+    one.parcelId = "unchanged";
+    T1_CHECK(!getParcelCopyIn(service, "P9999", one) && one.parcelId == "unchanged");
+    checkInvariantsOf(service);
+}
+
+void testStructureStats() {
+    ParcelService empty;
+    const StructureStats none = empty.structureStats();
+    T1_CHECK(none.registrySize == 0 && none.usedBuckets == 0 && none.longestChain == 0 && none.loadFactor == 0.0);
+    T1_CHECK(none.intakeSize == 0 && none.intakeFrontId.empty() && none.heapSize == 0 && none.heapTopId.empty());
+    T1_CHECK(none.stackDepth == 0 && none.stackTopText.empty() && none.recentCount == 0);
+    T1_CHECK(none.recentCapacity == RECENT_BUFFER_CAPACITY && none.buckets >= HASH_INITIAL_BUCKETS);
+
+    ParcelService service;
+    const Population pop = populate(service);
+    const StructureStats s = service.structureStats();
+    T1_CHECK(s.registrySize == 9 && s.buckets >= HASH_INITIAL_BUCKETS);
+    T1_CHECK(s.usedBuckets >= 1 && s.usedBuckets <= s.registrySize && s.longestChain >= 1);
+    T1_CHECK(s.loadFactor > 0.0 && s.loadFactor <= HASH_MAX_LOAD);
+    T1_CHECK(s.intakeSize == 1 && s.intakeFrontId == pop.received);
+    T1_CHECK(s.heapSize == 1 && s.heapTopId == pop.pending);
+    T1_CHECK(s.stackDepth == 4 && s.stackTopText == pop.missing + " Missing");   // the newest final record
+    T1_CHECK(s.recentCount == 9 && s.recentCapacity == RECENT_BUFFER_CAPACITY);
+}
+
+void testApi() {
+    testApiQueries();
+    testApiCopies();
+    testStructureStats();
+}
+
 }  // namespace
 
-int runSelfTests() {
+int runSelfTests(bool reportLeaks) {
     g_checks = 0;
     g_failures = 0;
 
@@ -2968,15 +3066,21 @@ int runSelfTests() {
     testPersistence();
     beginSuite("Exceptions");
     testExceptions();
+    beginSuite("Api");
+    testApi();
 
     cout << g_checks << " checks, " << g_failures << " failures\n";
 
 #if defined(_MSC_VER) && defined(_DEBUG)
-    // Report only: every structure above lived in a scope that has ended, so nothing should be left on
-    // the heap. Any leak is printed here (send the report to stdout so it also shows in redirected runs).
-    _CrtSetReportMode(_CRT_WARN, _CRTDBG_MODE_FILE);
-    _CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDOUT);
-    _CrtDumpMemoryLeaks();
+    if (reportLeaks) {
+        // Report only: every structure above lived in a scope that has ended, so nothing should be left on
+        // the heap. Any leak is printed here (send the report to stdout so it also shows in redirected runs).
+        _CrtSetReportMode(_CRT_WARN, _CRTDBG_MODE_FILE);
+        _CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDOUT);
+        _CrtDumpMemoryLeaks();
+    }
+#else
+    (void)reportLeaks;
 #endif
     return g_failures == 0 ? 0 : 1;
 }

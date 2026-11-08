@@ -1,6 +1,6 @@
 // Task1Menu.cpp
 // Purpose: the console menus of Task 1. All input goes through InputHelper and all printing through
-// ParcelDisplay; the real work is done by ParcelService. Options of later phases show "Not implemented yet."
+// ParcelDisplay; the real work is done by ParcelService.
 #include <iostream>
 
 #include "Config.hpp"
@@ -13,6 +13,7 @@
 #include "Task1MenuData.hpp"
 #include "Task1MenuMaintain.hpp"
 #include "Task1MenuProcess.hpp"
+#include "Task1MenuReports.hpp"
 #include "Validator.hpp"
 using namespace std;
 
@@ -272,7 +273,7 @@ void runLocateMenu(ParcelService& service) {
              << "4. Search by recipient name\n5. Search by delivery company\n6. Filter by status\n"
              << "7. Recent registrations\n0. Back\n";
         int choice = 0;
-        if (!readMenuChoice("Choice: ", 0, 7, choice) || choice == 0) {
+        if (!readMenuChoice("Enter choice [0-7]: ", 0, 7, choice) || choice == 0) {
             return;
         }
         if (choice == 7) {
@@ -310,13 +311,12 @@ void printMainMenu() {
 
 }  // namespace
 
-void runMainMenu() {
-    ParcelService service;
+void runMainMenu(ParcelService& service) {
     loadStartupData(service);
     while (true) {
         printMainMenu();
         int choice = 0;
-        if (!readMenuChoice("Choice: ", 0, 6, choice)) {
+        if (!readMenuChoice("Enter choice [0-6]: ", 0, 6, choice)) {
             cout << "\n(end of input) Exiting.\n";
             autosave(service);
             return;
@@ -336,10 +336,8 @@ void runMainMenu() {
             runMaintainMenu(service);
         } else if (choice == 5) {
             runReportsMenu(service);
-        } else if (choice == 6) {
-            runDataMenu(service);
         } else {
-            printInfo("Not implemented yet.");
+            runDataMenu(service);
         }
     }
 }

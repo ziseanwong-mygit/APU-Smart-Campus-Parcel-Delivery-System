@@ -9,7 +9,9 @@
 #include "Config.hpp"
 #include "InputHelper.hpp"
 #include "ParcelDisplay.hpp"
+#include "SelfTest.hpp"
 #include "StringUtil.hpp"
+#include "Task1Demo.hpp"
 #include "Validator.hpp"
 using namespace std;
 
@@ -38,7 +40,7 @@ void addRecipientFlow(ParcelService& service) {
         result = service.saveRecipients(RECIPIENT_FILE_PATH);   // keep the file in step with the list
     }
     if (result.ok) {
-        printInfo("Recipient added and saved.");
+        printOk("Recipient added and saved.");
     } else {
         printError(result.message);
     }
@@ -62,7 +64,7 @@ void runRecipientMenu(ParcelService& service) {
         printHeader("RECIPIENT DIRECTORY");
         cout << "1. List all recipients\n2. Find a recipient by ID\n3. Add a recipient\n0. Back\n";
         int choice = 0;
-        if (!readMenuChoice("Choice: ", 0, 3, choice) || choice == 0) {
+        if (!readMenuChoice("Enter choice [0-3]: ", 0, 3, choice) || choice == 0) {
             return;
         }
         if (choice == 1) {
@@ -80,7 +82,7 @@ void runRecipientMenu(ParcelService& service) {
 void saveNowFlow(const ParcelService& service) {
     const OpResult result = service.saveToFile(DATA_FILE_PATH);
     if (result.ok) {
-        printInfo("Saved " + to_string(service.totalParcels()) + " parcels to " + DATA_FILE_PATH + ".");
+        printOk("Saved " + to_string(service.totalParcels()) + " parcels to " + DATA_FILE_PATH + ".");
     } else {
         printError(result.message);
     }
@@ -109,12 +111,27 @@ bool askLoadMode(bool& replace) {
     cout << "  1. Merge with the current parcels (rows with an existing Parcel ID are skipped)\n"
          << "  2. Replace all current parcels\n  0. Cancel\n";
     int choice = 0;
-    if (!readMenuChoice("Choice [0-2]: ", 0, 2, choice) || choice == 0) {
+    if (!readMenuChoice("Enter choice [0-2]: ", 0, 2, choice) || choice == 0) {
         return false;
     }
     replace = (choice == 2);
     bool yes = true;
     return !replace || (confirm("This discards every parcel now in memory. Continue?", yes) && yes);
+}
+
+// Runs the unit checks (they use temporary files under tests/outputs, never the real data file).
+void selfTestFlow() {
+    bool yes = false;
+    if (!confirm("Run the self-tests now (about 2800 checks, a few seconds)?", yes) || !yes) {
+        printInfo("Self-tests not run.");
+        return;
+    }
+    const int failed = runSelfTests(false);
+    if (failed == 0) {
+        printOk("All self-tests passed.");
+    } else {
+        printError("Some self-tests FAILED - see the lines starting with FAIL above.");
+    }
 }
 
 void loadSampleFlow(ParcelService& service) {
@@ -214,7 +231,7 @@ void runDataMenu(ParcelService& service) {
         cout << "1. Save now\n2. Reload from file\n3. Load sample data\n"
              << "4. Run self-tests\n5. Quick demo\n6. Import workbook CSV\n7. Recipient directory\n0. Back\n";
         int choice = 0;
-        if (!readMenuChoice("Choice: ", 0, 7, choice) || choice == 0) {
+        if (!readMenuChoice("Enter choice [0-7]: ", 0, 7, choice) || choice == 0) {
             return;
         }
         if (choice == 1) {
@@ -223,12 +240,14 @@ void runDataMenu(ParcelService& service) {
             reloadFlow(service);
         } else if (choice == 3) {
             loadSampleFlow(service);
+        } else if (choice == 4) {
+            selfTestFlow();
+        } else if (choice == 5) {
+            runQuickDemo();
         } else if (choice == 6) {
             importFlow(service);
-        } else if (choice == 7) {
-            runRecipientMenu(service);
         } else {
-            printInfo("Not implemented yet.");
+            runRecipientMenu(service);
         }
     }
 }

@@ -2,7 +2,9 @@
 // Purpose: implementation of the console output helpers (see ParcelDisplay.hpp).
 #include "ParcelDisplay.hpp"
 
+#include <iomanip>
 #include <iostream>
+#include <sstream>
 
 #include "ParcelRules.hpp"
 #include "StatusRules.hpp"
@@ -241,6 +243,33 @@ void printLoadReport(const string& what, const LoadReport& report, int maxWarnin
     }
 }
 
+void printStructureStats(const StructureStats& s) {
+    ostringstream load;
+    load << fixed << setprecision(2) << s.loadFactor;
+    const size_t widths[] = {26, 22, 26};
+    const string header[] = {"Structure", "Measure", "Value"};
+    const string rows[][3] = {
+        {"Hash table (registry)", "parcels stored", to_string(s.registrySize)},
+        {"Hash table (registry)", "buckets (prime)", to_string(s.buckets)},
+        {"Hash table (registry)", "buckets in use", to_string(s.usedBuckets)},
+        {"Hash table (registry)", "load factor", load.str()},
+        {"Hash table (registry)", "longest chain", to_string(s.longestChain)},
+        {"Linked queue (intake)", "parcels waiting", to_string(s.intakeSize)},
+        {"Linked queue (intake)", "next to be sorted", s.intakeFrontId.empty() ? "-" : s.intakeFrontId},
+        {"Binary heap (pending)", "parcels pending", to_string(s.heapSize)},
+        {"Binary heap (pending)", "most urgent", s.heapTopId.empty() ? "-" : s.heapTopId},
+        {"Linked stack (records)", "records stored", to_string(s.stackDepth)},
+        {"Linked stack (records)", "newest record", s.stackTopText.empty() ? "-" : s.stackTopText},
+        {"Circular queue (recent)", "filled / capacity", to_string(s.recentCount) + " / " + to_string(s.recentCapacity)},
+    };
+    cout << "DATA-STRUCTURE STATISTICS\n" << rule(widths, 3) << "\n" << tableRow(header, widths, 3) << "\n"
+         << rule(widths, 3) << "\n";
+    for (const auto& row : rows) {
+        cout << tableRow(row, widths, 3) << "\n";
+    }
+    cout << rule(widths, 3) << "\n";
+}
+
 void printError(const string& message) {
     cout << "[ERROR] ";
     for (size_t i = 0; i < message.size(); ++i) {
@@ -254,6 +283,10 @@ void printError(const string& message) {
 
 void printInfo(const string& message) {
     cout << "[INFO] " << message << "\n";
+}
+
+void printOk(const string& message) {
+    cout << "[OK] " << message << "\n";
 }
 
 }  // namespace task1

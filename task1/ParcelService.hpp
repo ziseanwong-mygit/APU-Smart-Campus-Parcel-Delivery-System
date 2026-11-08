@@ -52,6 +52,23 @@ struct ParcelEdit {
     string arrival;   // also accepts "YYYY-MM-DD hh:mm[:ss]"
 };
 
+// A snapshot of the sizes of every data structure, for the "data-structure statistics" screen (menu 5.5).
+struct StructureStats {
+    int registrySize = 0;        // hash table: parcels stored
+    int buckets = 0;             // hash table: bucket array size (a prime)
+    int usedBuckets = 0;         // hash table: buckets holding at least one parcel
+    int longestChain = 0;        // hash table: parcels in the fullest bucket
+    double loadFactor = 0.0;     // hash table: size / buckets
+    int intakeSize = 0;          // linked queue: parcels waiting to be sorted
+    string intakeFrontId;        // linked queue: the next parcel to be sorted ("" if empty)
+    int heapSize = 0;            // binary heap: pending parcels
+    string heapTopId;            // binary heap: the most urgent pending parcel ("" if empty)
+    int stackDepth = 0;          // linked stack: completed records
+    string stackTopText;         // linked stack: the newest record, "P1007 Collected" ("" if empty)
+    int recentCount = 0;         // circular queue: registrations held
+    int recentCapacity = 0;      // circular queue: size of the buffer
+};
+
 class ParcelService {
 public:
     ParcelService();
@@ -160,6 +177,9 @@ public:
     ParcelList processedParcels() const;   // Ready for Collection or Out for Delivery (waiting for hand-over)
     ParcelList completedParcels() const;   // Collected, Returned, Missing, Cancelled; newest update first
     void statusCounts(int counts[PARCEL_STATUS_COUNT]) const;   // counts[i] = parcels in status number i
+
+    // The sizes and top elements of all five structures. O(buckets + n) (the longest-chain scan).
+    StructureStats structureStats() const;
 
     int pendingCount() const;   // parcels in the priority heap
     int onHoldCount() const;    // parcels with status On Hold (scans the registry, O(n))

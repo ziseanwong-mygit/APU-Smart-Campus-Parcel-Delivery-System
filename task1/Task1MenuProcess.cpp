@@ -52,7 +52,7 @@ void sortNextFlow(ParcelService& service) {
          << "  5. Return to sender (reason needed)\n  6. Hold for investigation (reason needed)\n"
          << "  0. Skip (nothing changes)\n";
     int choice = 0;
-    if (!readMenuChoice("Choice [0-6]: ", 0, 6, choice) || choice == 0) {
+    if (!readMenuChoice("Enter choice [0-6]: ", 0, 6, choice) || choice == 0) {
         printInfo("Skipped. The parcel stays at the front of the queue.");
         return;
     }
@@ -78,7 +78,7 @@ void sortAllFlow(ParcelService& service) {
     int routed = 0;
     int held = 0;
     const int sorted = service.sortAllIncoming(routed, held);
-    printInfo("Sorted " + to_string(sorted) + " parcels: " + to_string(routed) + " sent to the pending list, " +
+    printOk("Sorted " + to_string(sorted) + " parcels: " + to_string(routed) + " sent to the pending list, " +
               to_string(held) + " put on hold. Pending parcels now: " + to_string(service.pendingCount()) + ".");
 }
 
@@ -129,7 +129,7 @@ void holdReleaseFlow(ParcelService& service) {
     cout << "  1. Put a parcel on hold\n  2. Release a parcel from hold\n  0. Cancel\n";
     int choice = 0;
     string id;
-    if (!readMenuChoice("Choice [0-2]: ", 0, 2, choice) || choice == 0 || !askParcelId(id)) {
+    if (!readMenuChoice("Enter choice [0-2]: ", 0, 2, choice) || choice == 0 || !askParcelId(id)) {
         return;
     }
     if (choice == 2) {
@@ -156,7 +156,7 @@ void runProcessMenu(ParcelService& service) {
              << "3. List pending parcels (priority order)\n4. Process next parcel\n"
              << "5. Complete processing (by Parcel ID)\n6. Hold / release hold\n0. Back\n";
         int choice = 0;
-        if (!readMenuChoice("Choice: ", 0, 6, choice) || choice == 0) {
+        if (!readMenuChoice("Enter choice [0-6]: ", 0, 6, choice) || choice == 0) {
             return;
         }
         if (choice == 3) {

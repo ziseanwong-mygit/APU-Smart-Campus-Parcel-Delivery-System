@@ -271,6 +271,32 @@ int ParcelService::getArchiveEntries(ArchiveEntry*& outArray) {
     return count;
 }
 
+StructureStats ParcelService::structureStats() const {
+    StructureStats s;
+    s.registrySize = m_registry.size();
+    s.buckets = m_registry.bucketCount();
+    s.usedBuckets = m_registry.usedBuckets();
+    s.longestChain = m_registry.longestChain();
+    s.loadFactor = m_registry.loadFactor();
+    s.intakeSize = m_intakeQueue.size();
+    Parcel* parcel = nullptr;
+    if (m_intakeQueue.peek(parcel)) {
+        s.intakeFrontId = parcel->parcelId;
+    }
+    s.heapSize = m_processingQueue.size();
+    if (m_processingQueue.peekTop(parcel)) {
+        s.heapTopId = parcel->parcelId;
+    }
+    s.stackDepth = m_archive.size();
+    ArchiveEntry entry;
+    if (m_archive.peek(entry)) {
+        s.stackTopText = entry.parcelId + " " + toDisplay(entry.finalStatus);
+    }
+    s.recentCount = m_recentRegistrations.size();
+    s.recentCapacity = m_recentRegistrations.capacity();
+    return s;
+}
+
 ParcelList ParcelService::recentRegistrations() const {
     ParcelList list(m_recentRegistrations.size());
     for (int i = 0; i < list.count; ++i) {

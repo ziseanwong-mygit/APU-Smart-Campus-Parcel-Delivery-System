@@ -13,7 +13,9 @@ void recordCheck(bool passed, const char* expr, const char* file, int line, cons
 void beginSuite(const char* name);
 
 // Runs every registered suite and prints a summary. Returns: 0 if all checks pass, 1 otherwise.
-int runSelfTests();
+// reportLeaks = true (the --selftest run) also prints the MSVC debug-heap leak report at the end; the menu
+// passes false because the running program legitimately still holds its own data.
+int runSelfTests(bool reportLeaks = true);
 
 }  // namespace task1
 #define T1_CHECK_MSG(cond, msg) ::task1::recordCheck(static_cast<bool>(cond), #cond, __FILE__, __LINE__, (msg))
