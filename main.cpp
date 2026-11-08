@@ -252,6 +252,11 @@ void initTask3ResourcesFromCSV() {
     r = task4_module::resourceHead;
     int idx = 0;
     while (r != NULL && idx < g_task3Manager.getQueue().size()) {
+        // Restore Task 3 transaction count from Resources.csv
+        const task3::Resource* countRes = g_task3Manager.getQueue().at(idx);
+        if (countRes != NULL) {
+            g_task3Manager.setTransactionsHandled(countRes->resourceId, atoi(r->transactionsHandled.c_str()));
+        }
         if (r->currentStatus == "Occupied" && !r->currentParcelID.empty()) {
             string canonPID = toCanonicalParcelID(r->currentParcelID);
             task2::ServiceRequestRecord* req = g_task2Manager.findRequestById(r->currentRequestID);

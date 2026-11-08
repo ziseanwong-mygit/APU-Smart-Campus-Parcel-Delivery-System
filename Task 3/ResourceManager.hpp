@@ -52,7 +52,10 @@ public:
     const ResourceCircularQueue& getQueue() const;
     int countByStatus(ResourceStatus status) const;
 
-    // Adds a few ready-made resources for demonstration.
+    // Restores a resource's transaction count when loading saved data (e.g. Resources.csv).
+    OpResult setTransactionsHandled(const string& resourceId, int count);
+
+    // Adds a few ready-made resources for demonstration. Only works when no resources exist yet.
     OpResult loadSampleResources();
 
 private:
