@@ -98,9 +98,6 @@ bool registerOneParcel(ParcelService& service) {
 
 void runRegistration(ParcelService& service) {
     printHeader("REGISTER A NEW PARCEL");
-    if (!service.hasRecipientDirectory()) {
-        printInfo("No recipient directory is loaded: recipients are only checked for consistency.");
-    }
     bool another = true;
     while (another) {
         if (!registerOneParcel(service)) {
@@ -110,7 +107,7 @@ void runRegistration(ParcelService& service) {
             another = false;
         }
     }
-    printRecentRegistrations(service.recentRegistrations());
+    //printRecentRegistrations(service.recentRegistrations());
 }
 
 // ---------------------------------------------------------------- maintain & locate (menu 2)
@@ -323,7 +320,7 @@ void runMainMenu(ParcelService& service) {
         }
         if (choice == 0) {
             autosave(service);
-            cout << "Goodbye.\n";
+            cout << "Program for Parcel Intake, Sorting and Processing ended. Thank you for using the system.\n";
             return;
         }
         if (choice == 1) {

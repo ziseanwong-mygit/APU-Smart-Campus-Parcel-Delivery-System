@@ -101,8 +101,8 @@ ParcelService::ParcelService()
 //   1. Validate every field and collect ALL errors (a blank ID or arrival time is allowed).
 //   2. Clean the values: upper-case IDs, collapsed name and company, ISO arrival time.
 //   3. Duplicate check: the registry must not already hold this Parcel ID.
-//   4. Recipient check: against the recipient directory, or - with no directory - against parcels
-//      already registered for the same Recipient ID.
+//   4. Recipient check: any recipient is accepted if it does not clash with the parcels already in the
+//      registry for the same Recipient ID (same ID => same name).
 //   5. Create the Parcel (status Received, route None) and insert it into the registry (the owner).
 //   6. Append it to the intake queue and to the recent-registrations circular queue.
 //   7. Return success; `created` points to the registry-owned parcel.
@@ -126,8 +126,7 @@ OpResult ParcelService::registerParcel(const NewParcelInput& in, const Parcel*& 
     Parcel* parcel = new Parcel();                                               // 5
     parcel->parcelId = id;
     parcel->recipientId = recipientId;
-    const RecipientRecord* known = m_recipients.find(recipientId);
-    parcel->recipientName = known != nullptr ? known->recipientName : name;      // directory spelling wins
+    parcel->recipientName = name;
     parcel->deliveryCompany = collapseSpaces(in.deliveryCompany);
     parcel->type = in.type;
     parcel->arrivalDateTime = now;
@@ -147,26 +146,26 @@ OpResult ParcelService::registerParcel(const NewParcelInput& in, const Parcel*& 
 }
 
 OpResult ParcelService::checkRecipient(const string& recipientId, const string& name, const Parcel* skip) const {
-    if (m_recipients.size() > 0) {
-        const RecipientRecord* record = m_recipients.find(recipientId);
-        if (record == nullptr) {
-            return OpResult::fail("Recipient " + recipientId + " is not in the recipient directory");
-        }
-        if (!equalsIgnoreCase(record->recipientName, name)) {
-            return OpResult::fail("Recipient " + recipientId + " is registered as '" + record->recipientName +
-                                  "', not '" + name + "'");
-        }
-        return OpResult::success();
-    }
-    // No directory loaded: the next best check is consistency with parcels already registered.
-    // This scans every parcel, O(n); acceptable because it only runs in this fallback case.
+    // Any new recipient may be used (no outside list of recipients exists, decision D35), but each
+    // recipient is unique (D37): one Recipient ID <-> one name. Against the parcels already held in
+    // the registry, the same ID with a different name is refused AND the same name with a different
+    // ID is refused.
+    // This scans every parcel, O(n); acceptable at registration/edit/load time.
     const ParcelList all = m_registry.snapshot();
     for (int i = 0; i < all.count; ++i) {
         const Parcel* other = all.at(i);
-        if (other != skip && equalsIgnoreCase(other->recipientId, recipientId) &&
-            !equalsIgnoreCase(other->recipientName, name)) {
+        if (other == skip) {
+            continue;
+        }
+        const bool sameId = equalsIgnoreCase(other->recipientId, recipientId);
+        const bool sameName = equalsIgnoreCase(other->recipientName, name);
+        if (sameId && !sameName) {
             return OpResult::fail("Recipient " + recipientId + " is already registered as '" +
                                   other->recipientName + "', not '" + name + "'");
+        }
+        if (sameName && !sameId) {
+            return OpResult::fail("The name '" + other->recipientName + "' already belongs to recipient " +
+                                  other->recipientId + ", not " + recipientId);
         }
     }
     return OpResult::success();
@@ -333,31 +332,6 @@ int ParcelService::loadBuiltInSamples() {
         }
     }
     return registered;
-}
-
-// ---------------------------------------------------------------- recipient directory
-OpResult ParcelService::loadRecipients(const string& path, int& loaded, int& skipped) {
-    return m_recipients.loadFromCsv(path, loaded, skipped);
-}
-
-OpResult ParcelService::saveRecipients(const string& path) const {
-    return m_recipients.saveToCsv(path);
-}
-
-bool ParcelService::hasRecipientDirectory() const {
-    return m_recipients.size() > 0;
-}
-
-OpResult ParcelService::addRecipient(const RecipientRecord& record) {
-    return m_recipients.add(record);
-}
-
-const RecipientRecord* ParcelService::findRecipient(const string& id) const {
-    return m_recipients.find(id);
-}
-
-const RecipientDirectory& ParcelService::recipientDirectory() const {
-    return m_recipients;
 }
 
 }  // namespace task1

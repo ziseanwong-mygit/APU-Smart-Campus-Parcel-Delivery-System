@@ -106,10 +106,6 @@ OpResult ParcelService::updateParcelDetails(const string& parcelId, const Parcel
         if (!recipientOk.ok) {
             return recipientOk;
         }
-        const RecipientRecord* known = m_recipients.find(updated.recipientId);
-        if (known != nullptr) {
-            updated.recipientName = known->recipientName;   // the directory's spelling wins
-        }
     }
     const string changed = changedFields(*parcel, updated);
     if (changed.empty()) {

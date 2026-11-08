@@ -39,7 +39,9 @@ bool lessByCompany(Parcel* const& a, Parcel* const& b) {
 }
 
 bool lessByStatus(Parcel* const& a, Parcel* const& b) {
-    return decide(static_cast<int>(a->status) - static_cast<int>(b->status), a, b);
+    // Alphabetical by the status text staff see on screen (Cancelled, Collected, Missing, ...). The enum order
+    // is the workflow order, which looks unsorted in a table that shows the words.
+    return decide(compareIgnoringCase(toDisplay(a->status), toDisplay(b->status)), a, b);
 }
 
 bool lessByNewestUpdate(Parcel* const& a, Parcel* const& b) {

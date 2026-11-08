@@ -89,10 +89,6 @@ bool ParcelService::acceptLoaded(const Parcel& parcel, string& message) {
         return false;
     }
     Parcel* stored = new Parcel(parcel);   // the registry takes ownership below
-    const RecipientRecord* known = m_recipients.find(stored->recipientId);
-    if (known != nullptr) {
-        stored->recipientName = known->recipientName;   // the directory's spelling wins, as at registration
-    }
     message = repairRoute(*stored);
     if (!m_registry.insert(stored)) {
         delete stored;   // cannot happen after the duplicate check, but never leak

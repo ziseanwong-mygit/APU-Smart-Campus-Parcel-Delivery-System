@@ -6,10 +6,8 @@
 //   m_processingQueue     binary-heap priority queue - sorted (pending) parcels, most urgent first
 //   m_archive             linked stack - final records, newest on top
 //   m_recentRegistrations circular queue - the last N registrations
-//   m_recipients          linked list - the recipient directory used to check recipient information
 // Queues and the heap hold NON-OWNING Parcel pointers; the stack holds ArchiveEntry copies.
-// Phase 5 uses the registry, the intake queue, the recent buffer and the directory; the heap and the
-// stack are created now and used from Phase 7.
+// Every record lives in these structures; no external dataset is needed for any operation.
 #pragma once
 
 #include <string>
@@ -21,7 +19,6 @@
 #include "ParcelRegistry.hpp"
 #include "ParcelStorage.hpp"
 #include "PriorityQueue.hpp"
-#include "RecipientDirectory.hpp"
 #include "Result.hpp"
 using namespace std;
 
@@ -143,7 +140,7 @@ public:
 
     // Changes the details of a parcel that is Received, Pending or On Hold. Everything is validated first
     // and applied only if it is all valid (nothing is half-changed). A changed recipient is checked like at
-    // registration (against the directory, or against the other parcels of that recipient). If a Pending
+    // registration (against the other parcels of that recipient). If a Pending
     // parcel's type or arrival time changes, it is taken out of the heap and put back so its priority is
     // recomputed. Asking for no actual change succeeds with the message "No changes ...".
     OpResult updateParcelDetails(const string& parcelId, const ParcelEdit& edit);
@@ -195,7 +192,7 @@ public:
     bool checkInvariants(string& problem) const;
 
     // Registers 20 built-in sample parcels through registerParcel and returns how many were accepted.
-    // Development aid: they use recipients REC001-REC006 of the supplied directory file.
+    // Development aid (self-tests only), built in, not read from any file.
     int loadBuiltInSamples();
 
     // ---- persistence (ParcelPersistence.cpp). The file is the native CSV of ParcelStorage.hpp.
@@ -218,21 +215,12 @@ public:
     // cannot be opened or has no usable header.
     OpResult importWorkbook(const string& path, bool replace, LoadReport& report);
 
-    // ---- recipient directory ----
-    OpResult loadRecipients(const string& path, int& loaded, int& skipped);
-    OpResult saveRecipients(const string& path) const;
-    bool hasRecipientDirectory() const;
-    OpResult addRecipient(const RecipientRecord& record);
-    const RecipientRecord* findRecipient(const string& id) const;
-    const RecipientDirectory& recipientDirectory() const;
-
 private:
     ParcelRegistry m_registry;
     LinkedQueue<Parcel*> m_intakeQueue;
     PriorityQueue<Parcel*> m_processingQueue;
     LinkedStack<ArchiveEntry> m_archive;
     CircularQueue<Parcel*> m_recentRegistrations;
-    RecipientDirectory m_recipients;
     long m_nextIdNumber;   // the next number generateParcelId will try
     int m_removedRecords;  // Cancelled records deleted by removeRecord (their archive entries remain)
 

@@ -26,7 +26,6 @@
 #include "ParcelService.hpp"
 #include "ParcelSort.hpp"
 #include "ParcelStorage.hpp"
-#include "RecipientDirectory.hpp"
 #include "Sorting.hpp"
 #include "StatusRules.hpp"
 #include "StringUtil.hpp"
@@ -1064,66 +1063,6 @@ void testParcelRegistry() {
     }
 }
 
-// ---------------------------------------------------------------- RecipientDirectory
-RecipientRecord makeRecipient(const string& id, const string& name) {
-    const RecipientRecord record = {id, name, "STU9001", "Student", "x@example.edu"};
-    return record;
-}
-
-const char* const TEMP_RECIPIENT_FILE = "tests/outputs/selftest_recipients.csv";
-
-void testRecipientDirectory() {
-    RecipientDirectory dir;
-    T1_CHECK(dir.size() == 0 && dir.find("REC001") == nullptr);
-    T1_CHECK(dir.add(makeRecipient("rec001", "  Alicia   Tan ")).ok && dir.size() == 1);
-    const RecipientRecord* found = dir.find("REC001");
-    T1_CHECK(found != nullptr && found->recipientId == "REC001" && found->recipientName == "Alicia Tan");
-    T1_CHECK(dir.find("rec001") == found);                                       // find ignores case
-    T1_CHECK(dir.add(makeRecipient("R000000", "Lim Shu Ye")).ok && dir.size() == 2);   // brief-style ID
-    T1_CHECK(!dir.add(makeRecipient("REC001", "Someone Else")).ok && dir.size() == 2); // duplicate ID
-    T1_CHECK(!dir.add(makeRecipient("rec001", "Someone Else")).ok);                    // duplicate, other case
-    T1_CHECK(!dir.add(makeRecipient("R12", "Valid Name")).ok);                         // bad ID
-    T1_CHECK(!dir.add(makeRecipient("REC002", "J0hn")).ok);                            // bad name
-    RecipientRecord commaEmail = makeRecipient("REC003", "Valid Name");
-    commaEmail.contactEmail = "a,b@example.edu";
-    T1_CHECK(!dir.add(commaEmail).ok && dir.size() == 2);                              // comma would break the CSV
-
-    int visited = 0;
-    string order;
-    dir.forEach([&](const RecipientRecord& r) { ++visited; order += r.recipientId + ";"; });
-    T1_CHECK(visited == 2 && order == "REC001;R000000;");                              // list keeps insertion order
-
-    // Save and load round trip through a temporary file (never the real data file)
-    T1_CHECK(dir.saveToCsv(TEMP_RECIPIENT_FILE).ok);
-    RecipientDirectory loadedDir;
-    int loaded = 0;
-    int skipped = 0;
-    T1_CHECK(loadedDir.loadFromCsv(TEMP_RECIPIENT_FILE, loaded, skipped).ok && loaded == 2 && skipped == 0);
-    const RecipientRecord* again = loadedDir.find("R000000");
-    T1_CHECK(again != nullptr && again->recipientName == "Lim Shu Ye" && again->studentOrStaffId == "STU9001");
-
-    // Bad rows are skipped and counted; the header and blank lines are ignored
-    {
-        ofstream out(TEMP_RECIPIENT_FILE);
-        out << "recipientId,recipientName,studentOrStaffId,recipientType,contactEmail\r\n"
-            << "REC010,Good Name,STU1,Student,a@b.c\r\n"
-            << "\r\n"
-            << "REC011,Too,Few,Columns\r\n"
-            << "REC010,Duplicate Id,STU2,Student,a@b.c\r\n"
-            << "BAD,Bad Id,STU3,Student,a@b.c\r\n"
-            << "REC012,Another Good,STU4,Staff,\r\n";
-    }
-    T1_CHECK(loadedDir.loadFromCsv(TEMP_RECIPIENT_FILE, loaded, skipped).ok);
-    T1_CHECK(loaded == 2 && skipped == 3 && loadedDir.size() == 2 && loadedDir.find("REC012") != nullptr);
-    std::remove(TEMP_RECIPIENT_FILE);
-
-    // A missing file is not an error: the directory is just empty
-    T1_CHECK(loadedDir.loadFromCsv("tests/outputs/no_such_file.csv", loaded, skipped).ok);
-    T1_CHECK(loaded == 0 && skipped == 0 && loadedDir.size() == 0);
-    dir.clear();
-    T1_CHECK(dir.size() == 0 && dir.find("REC001") == nullptr);
-}
-
 // ---------------------------------------------------------------- Registration
 NewParcelInput makeInput(const string& recipientId, const string& name) {
     NewParcelInput in;
@@ -1259,10 +1198,9 @@ void testRegistration() {
         T1_CHECK(service.registerParcel(in, created).ok && created->arrivalDateTime == "2026-11-06T09:15:00Z");
     }
 
-    // No directory loaded: a Recipient ID must keep the same name (any letter case)
+    // A Recipient ID must keep the same name (any letter case); any new recipient is accepted
     {
         ParcelService service;
-        T1_CHECK(!service.hasRecipientDirectory());
         T1_CHECK(service.registerParcel(makeInput("REC901", "Tan Ah Kow"), created).ok);
         T1_CHECK(service.registerParcel(makeInput("REC901", "TAN AH KOW"), created).ok);
         const OpResult clash = service.registerParcel(makeInput("REC901", "Lee Mei Ling"), created);
@@ -1270,26 +1208,24 @@ void testRegistration() {
         T1_CHECK(service.registerParcel(makeInput("REC902", "Lee Mei Ling"), created).ok);   // other recipient: fine
     }
 
-    // With the supplied 10-recipient directory loaded
+    // Any recipient can be registered; no list of recipients is needed (D35)
     {
         ParcelService service;
-        int loaded = 0;
-        int skipped = 0;
-        T1_CHECK(service.loadRecipients(RECIPIENT_FILE_PATH, loaded, skipped).ok && loaded == 10 && skipped == 0);
-        T1_CHECK(service.hasRecipientDirectory() && service.findRecipient("rec001") != nullptr);
-        const OpResult unknown = service.registerParcel(makeInput("REC999", "Nobody Here"), created);
-        T1_CHECK(!unknown.ok && containsIgnoreCase(unknown.message, "not in the recipient directory"));
-        const OpResult wrongName = service.registerParcel(makeInput("REC001", "Alisha Tan"), created);
-        T1_CHECK(!wrongName.ok && containsIgnoreCase(wrongName.message, "Alicia Tan"));
-        const OpResult briefStyle = service.registerParcel(makeInput("R000000", "Lim Shu Ye"), created);
-        T1_CHECK(!briefStyle.ok && containsIgnoreCase(briefStyle.message, "not in the recipient directory"));
-        T1_CHECK(service.totalParcels() == 0);
-        T1_CHECK(service.registerParcel(makeInput("rec001", "ALICIA   TAN"), created).ok);   // other case: accepted
-        T1_CHECK(created != nullptr && created->recipientId == "REC001" && created->recipientName == "Alicia Tan");
-        T1_CHECK(service.loadBuiltInSamples() == 20 && service.totalParcels() == 21);        // samples fit the directory
+        T1_CHECK(service.registerParcel(makeInput("REC999", "Nobody Here"), created).ok && service.totalParcels() == 1);
+        T1_CHECK(service.registerParcel(makeInput("R000000", "Lim Shu Ye"), created).ok && service.totalParcels() == 2);
+        const OpResult newClash = service.registerParcel(makeInput("rec999", "Somebody Else"), created);
+        T1_CHECK(!newClash.ok && containsIgnoreCase(newClash.message, "Nobody Here") && service.totalParcels() == 2);
+        T1_CHECK(service.registerParcel(makeInput("rec999", "NOBODY   HERE"), created).ok);   // other case: accepted
+        T1_CHECK(created != nullptr && created->recipientId == "REC999" && created->recipientName == "NOBODY HERE");
+        // one name <-> one ID: the same name under another ID is refused (any letter case)
+        const OpResult sameName = service.registerParcel(makeInput("REC001", "nobody here"), created);
+        T1_CHECK(!sameName.ok && containsIgnoreCase(sameName.message, "REC999") && service.totalParcels() == 3);
+        T1_CHECK(service.registerParcel(makeInput("REC001", "Sean Wong"), created).ok);
+        const OpResult second = service.registerParcel(makeInput("REC002", "Sean Wong"), created);
+        T1_CHECK(!second.ok && containsIgnoreCase(second.message, "REC001") && service.totalParcels() == 4);
     }
 
-    // Built-in samples without a directory
+    // Built-in samples
     {
         ParcelService service;
         T1_CHECK(service.loadBuiltInSamples() == 20 && service.totalParcels() == 20 && service.intakeCount() == 20);
@@ -1398,8 +1334,9 @@ void testQueriesAndSorting() {
     T1_CHECK(sortsTo(SortKey::RecipientName, false, "P1005,P1001,P1004,P1003,P1002"));
     T1_CHECK(sortsTo(SortKey::Company, true, "P1004,P1001,P1002,P1003,P1005"));
     T1_CHECK(sortsTo(SortKey::Company, false, "P1005,P1003,P1002,P1001,P1004"));
-    T1_CHECK(sortsTo(SortKey::Status, true, "P1001,P1003,P1004,P1002,P1005"));
-    T1_CHECK(sortsTo(SortKey::Status, false, "P1005,P1002,P1004,P1003,P1001"));
+    // status text A-Z: Cancelled, Collected, Pending, Pending, Received (the two Pending tie on ID)
+    T1_CHECK(sortsTo(SortKey::Status, true, "P1005,P1002,P1003,P1004,P1001"));
+    T1_CHECK(sortsTo(SortKey::Status, false, "P1001,P1004,P1003,P1002,P1005"));
 
     // Sorting an empty list does nothing
     ParcelList nothing(0);
@@ -1910,31 +1847,30 @@ void testUpdateDetails() {
         checkInvariantsOf(service);
     }
 
-    // Recipient consistency with the supplied directory
+    // Recipients are unique: one ID <-> one name; a new recipient is accepted (D35, D37)
     {
         ParcelService service;
-        int loaded = 0;
-        int skipped = 0;
-        T1_CHECK(service.loadRecipients(RECIPIENT_FILE_PATH, loaded, skipped).ok && loaded == 10);
         const Parcel* created = nullptr;
         T1_CHECK(service.registerParcel(makeInput("REC001", "Alicia Tan"), created).ok);
-        ParcelEdit unknown;
-        unknown.setRecipientId = true;
-        unknown.recipientId = "REC999";
-        const OpResult unknownResult = service.updateParcelDetails("P1001", unknown);
-        T1_CHECK(!unknownResult.ok && containsIgnoreCase(unknownResult.message, "not in the recipient directory"));
-        ParcelEdit wrongName;
-        wrongName.setName = true;
-        wrongName.name = "Alisha Tan";
-        const OpResult wrongResult = service.updateParcelDetails("P1001", wrongName);
-        T1_CHECK(!wrongResult.ok && containsIgnoreCase(wrongResult.message, "Alicia Tan"));
-        ParcelEdit both;
-        both.setRecipientId = true;
-        both.recipientId = "rec002";
-        both.setName = true;
-        both.name = "daniel lim";
-        T1_CHECK(service.updateParcelDetails("P1001", both).ok);
-        T1_CHECK(service.findById("P1001")->recipientId == "REC002" && service.findById("P1001")->recipientName == "Daniel Lim");
+        T1_CHECK(service.registerParcel(makeInput("REC002", "Daniel Lim"), created).ok);
+        ParcelEdit rename;
+        rename.setName = true;
+        rename.name = "Alicia Tong";              // P1001 is the only parcel of REC001, so its name may change
+        T1_CHECK(service.updateParcelDetails("P1001", rename).ok);
+        ParcelEdit takenName;
+        takenName.setName = true;
+        takenName.name = "daniel lim";            // that name belongs to REC002 -> refused
+        const OpResult takenResult = service.updateParcelDetails("P1001", takenName);
+        T1_CHECK(!takenResult.ok && containsIgnoreCase(takenResult.message, "REC002"));
+        ParcelEdit takenId;
+        takenId.setRecipientId = true;
+        takenId.recipientId = "rec002";           // REC002 is Daniel Lim, this parcel is Alicia Tong -> refused
+        const OpResult idResult = service.updateParcelDetails("P1001", takenId);
+        T1_CHECK(!idResult.ok && containsIgnoreCase(idResult.message, "Daniel Lim"));
+        ParcelEdit fresh;
+        fresh.setRecipientId = true;
+        fresh.recipientId = "REC999";             // a new recipient ID with a name nobody uses: allowed
+        T1_CHECK(service.updateParcelDetails("P1001", fresh).ok && service.findById("P1001")->recipientId == "REC999");
     }
 
     // Asking for no real change is not an error; unknown IDs are reported
@@ -2211,13 +2147,6 @@ string fixture(const char* name) {
     return string(FIXTURE_DIR) + name;
 }
 
-// Loads the real recipient directory (read only), as the program does at start-up.
-void loadDirectory(ParcelService& service) {
-    int loaded = 0;
-    int skipped = 0;
-    service.loadRecipients(RECIPIENT_FILE_PATH, loaded, skipped);
-}
-
 bool sameParcel(const Parcel& a, const Parcel& b) {
     return a.parcelId == b.parcelId && a.recipientId == b.recipientId && a.recipientName == b.recipientName &&
            a.deliveryCompany == b.deliveryCompany && a.type == b.type && a.arrivalDateTime == b.arrivalDateTime &&
@@ -2333,7 +2262,6 @@ void testQuotedSplit() {
 
 void testLoadSampleFile() {
     ParcelService service;
-    loadDirectory(service);
     LoadReport report;
     const OpResult result = service.loadFromFile(SAMPLE_FILE_PATH, true, report);
     T1_CHECK(result.ok && report.fileFound);
@@ -2369,7 +2297,6 @@ void testLoadSampleFile() {
     T1_CHECK(created != nullptr && created->parcelId == "P1061");
     // loading the same file again in merge mode skips every duplicate and changes nothing
     ParcelService again;
-    loadDirectory(again);
     LoadReport first;
     LoadReport second;
     again.loadFromFile(SAMPLE_FILE_PATH, true, first);
@@ -2379,7 +2306,6 @@ void testLoadSampleFile() {
     checkInvariantsOf(again);
     // the intake queue was rebuilt in arrival order
     ParcelService fifo;
-    loadDirectory(fifo);
     fifo.loadFromFile(SAMPLE_FILE_PATH, true, first);
     T1_CHECK(intakeIsInArrivalOrder(fifo));
     // replace mode loads everything again
@@ -2388,13 +2314,11 @@ void testLoadSampleFile() {
 
 void testRoundTrip() {
     ParcelService original;
-    loadDirectory(original);
     LoadReport report;
     original.loadFromFile(SAMPLE_FILE_PATH, true, report);
     T1_CHECK(original.saveToFile(TEMP_PARCELS_A).ok);
 
     ParcelService copy;
-    loadDirectory(copy);
     T1_CHECK(copy.loadFromFile(TEMP_PARCELS_A, true, report).ok && report.loaded == 60 && report.skipped == 0);
     T1_CHECK(sameParcels(original, copy));
     T1_CHECK(copy.intakeCount() == original.intakeCount() && copy.pendingCount() == original.pendingCount());
@@ -2440,7 +2364,6 @@ void testRoundTripOfLiveData() {
 
 void testLoadingBadRows() {
     ParcelService service;
-    loadDirectory(service);
     LoadReport report;
     T1_CHECK(service.loadFromFile(fixture("bad_rows.csv"), true, report).ok);
     T1_CHECK(report.rowsRead == 8 && report.loaded == 2 && report.skipped == 6 && report.warningCount == 6);
@@ -2465,7 +2388,6 @@ void testLoadingBadRows() {
     T1_CHECK(service.loadFromFile(fixture("garbage.txt"), true, missing).ok && service.totalParcels() == 0);
     // the ID counter moves past the highest loaded number (P2008), not just past the sample range
     ParcelService numbered;
-    loadDirectory(numbered);
     numbered.loadFromFile(fixture("bad_rows.csv"), true, missing);
     const Parcel* next = nullptr;
     T1_CHECK(numbered.registerParcel(makeInput("REC001", "Alicia Tan"), next).ok);
@@ -2485,7 +2407,6 @@ void testRouteRepair() {
                        "P3004,REC005,Nur Izzah,Ninja Van,STANDARD,2099-01-01T00:00:00Z,RECEIVED,NONE,"
                        "2099-01-01T00:00:00Z,\n"));
     ParcelService service;
-    loadDirectory(service);
     LoadReport report;
     // P3004 is dated in the future: saved data is never refused for that (a wrong clock must not lose data)
     T1_CHECK(service.loadFromFile(TEMP_IMPORT, true, report).ok && report.loaded == 4 && report.skipped == 0);
@@ -2503,7 +2424,6 @@ void testRouteRepair() {
 
 void testImportExportFixture() {
     ParcelService service;
-    loadDirectory(service);
     LoadReport report;
     const OpResult result = service.importWorkbook(fixture("workbook_parcels_export.csv"), false, report);
     T1_CHECK(result.ok && report.rowsRead == 10 && report.loaded == 10 && report.skipped == 0 && report.warningCount == 0);
@@ -2541,7 +2461,6 @@ void testImportExportFixture() {
 
 void testImportProblemsFixture() {
     ParcelService service;
-    loadDirectory(service);
     LoadReport report;
     T1_CHECK(service.importWorkbook(fixture("workbook_parcels_problems.csv"), false, report).ok);
     T1_CHECK(report.rowsRead == 11 && report.loaded == 3 && report.skipped == 8 && report.warningCount == 8);
@@ -2576,14 +2495,12 @@ void testImportLayouts() {
     // the plainest file: header and one row, LF line ends, no title rows, no BOM
     {
         ParcelService service;
-        loadDirectory(service);
         T1_CHECK(writeText(TEMP_IMPORT, header + "\n" + row + "\n"));
         T1_CHECK(service.importWorkbook(TEMP_IMPORT, false, report).ok && report.loaded == 1 && report.rowsRead == 1);
     }
     // an Excel export: BOM, CRLF, title rows, a padded blank row before and after the data
     {
         ParcelService service;
-        loadDirectory(service);
         T1_CHECK(writeText(TEMP_IMPORT, "\xEF\xBB\xBF" "PARCELS,,,,\r\nSome instructions,,,,\r\n,,,,\r\n" + header +
                                             "\r\n" + row + "\r\n,,,,,,,,,\r\n"));
         T1_CHECK(service.importWorkbook(TEMP_IMPORT, false, report).ok);
@@ -2592,7 +2509,6 @@ void testImportLayouts() {
     // columns in another order, optional columns absent
     {
         ParcelService service;
-        loadDirectory(service);
         T1_CHECK(writeText(TEMP_IMPORT,
                            "ParcelStatus,ParcelID,RecipientID,RecipientName,DeliveryCompany,ArrivalDateTime,ParcelType\n"
                            "Pending,P1002,REC002,Daniel Lim,Pos Laju,2026-11-06 09:15:30,Fragile Parcel\n"));
@@ -2606,7 +2522,6 @@ void testImportLayouts() {
     // failures: nothing is imported and an existing state is untouched, even in replace mode
     {
         ParcelService service;
-        loadDirectory(service);
         service.loadFromFile(SAMPLE_FILE_PATH, true, report);
         T1_CHECK(service.totalParcels() == 60);
         T1_CHECK(writeText(TEMP_IMPORT, "ParcelID,RecipientID,RecipientName,DeliveryCompany,ParcelType,ParcelStatus\n"));
@@ -2621,18 +2536,9 @@ void testImportLayouts() {
     }
 }
 
-void testRecipientsFile() {
-    RecipientDirectory directory;
-    int loaded = 0;
-    int skipped = 0;
-    T1_CHECK(directory.loadFromCsv(RECIPIENT_FILE_PATH, loaded, skipped).ok && loaded == 10 && skipped == 0);
-    T1_CHECK(directory.find("REC010") != nullptr && directory.find("REC011") == nullptr);
-}
-
 void testPersistence() {
     testStorageFiles();
     testQuotedSplit();
-    testRecipientsFile();
     testLoadSampleFile();
     testRoundTrip();
     testRoundTripOfLiveData();
@@ -2704,23 +2610,18 @@ void testExceptionDuplicateId() {
 
 void testExceptionInvalidRecipient() {
     ParcelService service;
-    loadDirectory(service);
     const Counts before = countsOf(service);
     const Parcel* created = nullptr;
     NewParcelInput in = makeInput("R12", "Alicia Tan");
     expectRefused(service, before, service.registerParcel(in, created), "Invalid Recipient ID", "bad recipient ID");
     in = makeInput("REC001", "J0hn");
     expectRefused(service, before, service.registerParcel(in, created), "Invalid Recipient Name", "bad name");
-    in = makeInput("REC001", "Wrong Name");
-    expectRefused(service, before, service.registerParcel(in, created), "is registered as 'Alicia Tan'", "name mismatch");
+    // any recipient is accepted (D35); the same Recipient ID must keep one name
     in = makeInput("REC777", "Some Person");
-    expectRefused(service, before, service.registerParcel(in, created), "not in the recipient directory", "not in directory");
-    // without a directory the consistency rule applies
-    ParcelService plain;
-    T1_CHECK(plain.registerParcel(makeInput("REC901", "Tan Ah Kow"), created).ok);
-    const Counts plainBefore = countsOf(plain);
-    expectRefused(plain, plainBefore, plain.registerParcel(makeInput("REC901", "Someone Else"), created),
-                  "already registered as 'Tan Ah Kow'", "consistency without a directory");
+    T1_CHECK(service.registerParcel(in, created).ok);
+    in = makeInput("REC777", "Other Person");
+    const Counts afterNew = countsOf(service);
+    expectRefused(service, afterNew, service.registerParcel(in, created), "already registered as 'Some Person'", "name mismatch");
     // an edit is held to the same rule
     ParcelService live;
     const Population pop = populate(live);
@@ -2903,7 +2804,6 @@ void testExceptionFilesAndStorage() {
     expectRefused(live, before, saved, "Cannot write the parcel file", "unwritable folder");
     // a corrupt file in merge mode adds only its valid rows and breaks nothing
     ParcelService service;
-    loadDirectory(service);
     LoadReport report;
     T1_CHECK(service.loadFromFile(fixture("bad_rows.csv"), true, report).ok);
     const Counts loaded = countsOf(service);
@@ -3061,20 +2961,27 @@ void printTiming(const char* what, int count, double ms) {
 
 void testStressBulk() {
     ParcelService service;
-    loadDirectory(service);
     LoadReport report;
     service.loadFromFile(SAMPLE_FILE_PATH, true, report);
     T1_CHECK(report.loaded == 60);
     string ids[10];
     string names[10];
     int recipients = 0;
-    service.recipientDirectory().forEach([&](const RecipientRecord& r) {
-        if (recipients < 10) {
-            ids[recipients] = r.recipientId;
-            names[recipients] = r.recipientName;
-            ++recipients;
+    {
+        // The recipients to draw from are the ones found on the sample parcels now held in the service.
+        const ParcelList held = service.listAll();
+        for (int i = 0; i < held.count && recipients < 10; ++i) {
+            bool seen = false;
+            for (int k = 0; k < recipients; ++k) {
+                seen = seen || ids[k] == held.at(i)->recipientId;
+            }
+            if (!seen) {
+                ids[recipients] = held.at(i)->recipientId;
+                names[recipients] = held.at(i)->recipientName;
+                ++recipients;
+            }
         }
-    });
+    }
     T1_CHECK(recipients == 10);
 
     // 5,000 registrations on top of the 60 sample parcels (team-style IDs P1061 ...)
@@ -3266,8 +3173,6 @@ int runSelfTests(bool reportLeaks, bool stress) {
     testMergeSort();
     beginSuite("ParcelRegistry");
     testParcelRegistry();
-    beginSuite("RecipientDirectory");
-    testRecipientDirectory();
     beginSuite("Registration");
     testRegistration();
     beginSuite("Queries & sorting");

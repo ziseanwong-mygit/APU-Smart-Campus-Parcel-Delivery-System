@@ -8,7 +8,6 @@
 #include "Parcel.hpp"
 #include "ParcelService.hpp"
 #include "ParcelStorage.hpp"
-#include "RecipientDirectory.hpp"
 using namespace std;
 
 namespace task1 {
@@ -52,8 +51,6 @@ void printStatusSummary(const int counts[PARCEL_STATUS_COUNT], int total);
 void printRecentRegistrations(const ParcelList& recent);
 
 // Table of every recipient in the directory, and a detail view of one record.
-void printRecipientTable(const RecipientDirectory& directory);
-void printRecipientDetail(const RecipientRecord& record);
 
 // "<what>: N loaded, M skipped (R rows read)" followed by up to maxWarnings warnings of the report
 // ("and K more" if there are others). Used after loading, importing and at start-up.

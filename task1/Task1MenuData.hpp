@@ -1,5 +1,5 @@
 // Task1MenuData.hpp
-// Purpose: menu 6 "Data & tools" (save, reload, sample data, workbook import, recipient directory) plus
+// Purpose: menu 6 "Data & tools" (save, reload, sample data, workbook import) plus
 // the two helpers every other menu uses for persistence: loading at start-up and autosave.
 #pragma once
 
@@ -7,7 +7,7 @@
 
 namespace task1 {
 
-// Loads the recipient directory and then the saved parcel file at start-up and says what happened
+// Loads the saved parcel file (the program's own save file) at start-up and says what happened
 // (rows skipped, first warnings). A missing parcel file is normal on the first run.
 void loadStartupData(ParcelService& service);
 

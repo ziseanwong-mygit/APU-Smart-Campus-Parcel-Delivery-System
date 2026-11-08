@@ -25,10 +25,7 @@ ParcelService& service() {
     static bool loaded = false;
     if (!loaded) {
         loaded = true;
-        int recipients = 0;
-        int skipped = 0;
         LoadReport report;
-        instance.loadRecipients(RECIPIENT_FILE_PATH, recipients, skipped);
         instance.loadFromFile(dataFilePath(), true, report);   // a missing file simply means no parcels yet
     }
     return instance;

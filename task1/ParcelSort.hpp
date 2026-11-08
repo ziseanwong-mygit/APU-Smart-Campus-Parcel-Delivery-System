@@ -17,7 +17,7 @@ bool lessByArrival(Parcel* const& a, Parcel* const& b);   // earlier arrival fir
 bool lessById(Parcel* const& a, Parcel* const& b);        // Parcel ID
 bool lessByName(Parcel* const& a, Parcel* const& b);      // recipient name ignoring case, then ID
 bool lessByCompany(Parcel* const& a, Parcel* const& b);   // delivery company ignoring case, then ID
-bool lessByStatus(Parcel* const& a, Parcel* const& b);    // status in enum order (Received ... OnHold), then ID
+bool lessByStatus(Parcel* const& a, Parcel* const& b);    // status text A-Z (Cancelled ... Returned), then ID
 
 // For the completed-records report: the most recently updated parcel comes first, then by ID.
 bool lessByNewestUpdate(Parcel* const& a, Parcel* const& b);

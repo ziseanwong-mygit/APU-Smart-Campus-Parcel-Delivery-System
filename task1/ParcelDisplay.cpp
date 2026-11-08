@@ -215,30 +215,6 @@ void printRecentRegistrations(const ParcelList& recent) {
     cout << rule(widths, 5) << "\n";
 }
 
-void printRecipientTable(const RecipientDirectory& directory) {
-    if (directory.size() == 0) {
-        printInfo("The recipient directory is empty.");
-        return;
-    }
-    const size_t widths[] = {10, 22, 13, 10, 30};
-    const string header[] = {"ID", "Name", "Student/Staff", "Type", "Email"};
-    cout << "RECIPIENT DIRECTORY (" << directory.size() << " recipients)\n" << rule(widths, 5) << "\n"
-         << tableRow(header, widths, 5) << "\n" << rule(widths, 5) << "\n";
-    directory.forEach([&](const RecipientRecord& r) {
-        const string row[] = {r.recipientId, r.recipientName, r.studentOrStaffId, r.recipientType, r.contactEmail};
-        cout << tableRow(row, widths, 5) << "\n";
-    });
-    cout << rule(widths, 5) << "\n";
-}
-
-void printRecipientDetail(const RecipientRecord& record) {
-    cout << "Recipient ID     : " << record.recipientId << "\n"
-         << "Name             : " << record.recipientName << "\n"
-         << "Student/Staff ID : " << record.studentOrStaffId << "\n"
-         << "Type             : " << record.recipientType << "\n"
-         << "Email            : " << record.contactEmail << "\n";
-}
-
 void printLoadReport(const string& what, const LoadReport& report, int maxWarnings) {
     printInfo(what + ": " + to_string(report.loaded) + " loaded, " + to_string(report.skipped) + " skipped (" +
               to_string(report.rowsRead) + " rows read).");
