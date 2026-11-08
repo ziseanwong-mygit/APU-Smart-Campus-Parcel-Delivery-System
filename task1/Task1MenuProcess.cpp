@@ -136,6 +136,11 @@ void holdReleaseFlow(ParcelService& service) {
         report(service.releaseHold(id));
         return;
     }
+    const OpResult open = service.checkNotFinished(id);
+    if (!open.ok) {
+        printError(open.message);   // a finished or unknown parcel: no reason is asked for
+        return;
+    }
     string reason;
     if (readValidated("Reason (x = cancel): ", validateReason, reason, true)) {
         report(service.holdParcel(id, reason));

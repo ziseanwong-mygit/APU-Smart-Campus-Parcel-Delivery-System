@@ -247,7 +247,7 @@ void searchByRecipientFlow(const ParcelService& service) {
 void searchByNameFlow(const ParcelService& service) {
     string text;
     if (readValidated("Name or part of a name (x = cancel): ", requireSearchText, text, true)) {
-        showResults(service, service.searchByNameContains(text), "a name containing '" + text + "'");
+        showResults(service, service.searchByNameContains(text), "a name containing '" + truncate(text, MAX_ECHO_LEN) + "'");
     }
 }
 

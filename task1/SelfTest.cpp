@@ -2641,6 +2641,293 @@ void testPersistence() {
     testImportLayouts();
 }
 
+// ---------------------------------------------------------------- Exceptions (R5)
+// Every test below checks two things: the operation FAILS with the expected message, and nothing changed
+// (the four counts and the structure invariants are the same as before).
+struct Counts {
+    int total;
+    int intake;
+    int pending;
+    int archive;
+};
+
+Counts countsOf(const ParcelService& service) {
+    return Counts{service.totalParcels(), service.intakeCount(), service.pendingCount(), service.archiveCount()};
+}
+
+bool sameCounts(const Counts& a, const Counts& b) {
+    return a.total == b.total && a.intake == b.intake && a.pending == b.pending && a.archive == b.archive;
+}
+
+// Fails with `expectedText` in the message and leaves the counts alone.
+void expectRefused(const ParcelService& service, const Counts& before, const OpResult& result, const char* expectedText,
+                   const char* what) {
+    T1_CHECK_MSG(!result.ok, what);
+    T1_CHECK_MSG(result.message.find(expectedText) != string::npos, (string(what) + ": " + result.message).c_str());
+    T1_CHECK_MSG(sameCounts(before, countsOf(service)), what);
+    checkInvariantsOf(service);
+}
+
+// One parcel in every interesting status (no recipient directory loaded).
+struct Population {
+    string received, pending, onHold, processing, ready, collected, returned, cancelled, missing;
+};
+
+Population populate(ParcelService& service) {
+    Population p;
+    p.collected = makeParcelIn(service, ParcelStatus::Collected)->parcelId;   // finished ones first: the
+    p.returned = makeParcelIn(service, ParcelStatus::Returned)->parcelId;     // helper needs an empty intake
+    p.cancelled = makeParcelIn(service, ParcelStatus::Cancelled)->parcelId;   // queue and heap
+    p.missing = makeParcelIn(service, ParcelStatus::Missing)->parcelId;
+    p.ready = makeParcelIn(service, ParcelStatus::ReadyForCollection)->parcelId;
+    p.processing = makeParcelIn(service, ParcelStatus::Processing)->parcelId;
+    p.onHold = makeParcelIn(service, ParcelStatus::OnHold)->parcelId;
+    p.pending = makeParcelIn(service, ParcelStatus::Pending)->parcelId;
+    p.received = makeParcelIn(service, ParcelStatus::Received)->parcelId;
+    return p;
+}
+
+void testExceptionDuplicateId() {
+    ParcelService service;
+    NewParcelInput in = makeInput("REC901", "Tan Ah Kow");
+    in.parcelId = "P5001";
+    const Parcel* created = nullptr;
+    T1_CHECK(service.registerParcel(in, created).ok);
+    const Counts before = countsOf(service);
+    expectRefused(service, before, service.registerParcel(in, created), "already registered", "same ID again");
+    in.parcelId = "p5001";
+    expectRefused(service, before, service.registerParcel(in, created), "already registered", "same ID, lower case");
+    T1_CHECK(created == nullptr);
+}
+
+void testExceptionInvalidRecipient() {
+    ParcelService service;
+    loadDirectory(service);
+    const Counts before = countsOf(service);
+    const Parcel* created = nullptr;
+    NewParcelInput in = makeInput("R12", "Alicia Tan");
+    expectRefused(service, before, service.registerParcel(in, created), "Invalid Recipient ID", "bad recipient ID");
+    in = makeInput("REC001", "J0hn");
+    expectRefused(service, before, service.registerParcel(in, created), "Invalid Recipient Name", "bad name");
+    in = makeInput("REC001", "Wrong Name");
+    expectRefused(service, before, service.registerParcel(in, created), "is registered as 'Alicia Tan'", "name mismatch");
+    in = makeInput("REC777", "Some Person");
+    expectRefused(service, before, service.registerParcel(in, created), "not in the recipient directory", "not in directory");
+    // without a directory the consistency rule applies
+    ParcelService plain;
+    T1_CHECK(plain.registerParcel(makeInput("REC901", "Tan Ah Kow"), created).ok);
+    const Counts plainBefore = countsOf(plain);
+    expectRefused(plain, plainBefore, plain.registerParcel(makeInput("REC901", "Someone Else"), created),
+                  "already registered as 'Tan Ah Kow'", "consistency without a directory");
+    // an edit is held to the same rule
+    ParcelService live;
+    const Population pop = populate(live);
+    const Counts liveBefore = countsOf(live);
+    ParcelEdit edit;
+    edit.setName = true;
+    edit.name = "J0hn";
+    expectRefused(live, liveBefore, live.updateParcelDetails(pop.pending, edit), "Invalid Recipient Name", "edit with bad name");
+}
+
+void testExceptionMissingInformation() {
+    ParcelService service;
+    const Counts before = countsOf(service);
+    const Parcel* created = nullptr;
+    NewParcelInput in = makeInput("", "Tan Ah Kow");
+    expectRefused(service, before, service.registerParcel(in, created), "Missing information: Recipient ID", "no recipient ID");
+    in = makeInput("REC901", "   ");
+    expectRefused(service, before, service.registerParcel(in, created), "Missing information: Recipient Name", "blank name");
+    in = makeInput("REC901", "Tan Ah Kow");
+    in.deliveryCompany = "";
+    expectRefused(service, before, service.registerParcel(in, created), "Missing information: Delivery Company", "no company");
+    in = makeInput("", "");
+    in.deliveryCompany = "  ";
+    const OpResult all = service.registerParcel(in, created);   // every missing field is named in one message
+    expectRefused(service, before, all, "Recipient ID", "all blank");
+    T1_CHECK(all.message.find("Recipient Name") != string::npos && all.message.find("Delivery Company") != string::npos);
+    T1_CHECK(countLines(all.message) == 3);
+}
+
+void testExceptionParcelMissing() {
+    ParcelService service;
+    const Population pop = populate(service);
+    const Counts before = countsOf(service);
+    expectRefused(service, before, service.reportMissing(pop.pending, "  "), "Missing information", "note required");
+    expectRefused(service, before, service.reportMissing("P9999", "Lost"), "No parcel found with ID P9999", "unknown ID");
+    // from two different statuses
+    T1_CHECK(service.reportMissing(pop.pending, "Lost at sorting").ok);
+    T1_CHECK(service.reportMissing(pop.ready, "Not at the counter").ok);
+    T1_CHECK(service.archiveCount() == before.archive + 2 && service.pendingCount() == before.pending - 1);
+    T1_CHECK(service.findById(pop.pending)->status == ParcelStatus::Missing);
+    checkInvariantsOf(service);
+    // reporting it again
+    const Counts after = countsOf(service);
+    expectRefused(service, after, service.reportMissing(pop.pending, "Again"), "already Missing (completed)", "missing twice");
+    expectRefused(service, after, service.reportMissing(pop.collected, "Too late"), "already Collected (completed)",
+                  "collected parcel reported missing");
+}
+
+void testExceptionSearchNotFound() {
+    ParcelService service;
+    const Population pop = populate(service);
+    const Counts before = countsOf(service);
+    T1_CHECK(service.findById("P9999") == nullptr && service.findById("") == nullptr);
+    T1_CHECK(service.searchByRecipientId("REC999").count == 0);
+    T1_CHECK(service.searchByNameContains("Zzzz").count == 0 && service.searchByNameContains("   ").count == 0);
+    T1_CHECK(service.searchByCompany("Nowhere Express").count == 0);
+    T1_CHECK(service.searchByRecipientId("R999999").count == 0);   // a valid ID that nobody has
+    expectRefused(service, before, service.canRemove("P9999"), "No parcel found", "remove unknown");
+    expectRefused(service, before, service.markCollected("P9999", ""), "No parcel found", "collect unknown");
+    expectRefused(service, before, service.completeProcessing("P9999", ""), "No parcel found", "complete unknown");
+    expectRefused(service, before, service.updateParcelDetails("P9999", ParcelEdit()), "No parcel found", "edit unknown");
+    T1_CHECK(!pop.received.empty());
+    // the same lookups on an EMPTY registry
+    ParcelService empty;
+    T1_CHECK(empty.findById("P1001") == nullptr && empty.searchByRecipientId("REC001").count == 0);
+    T1_CHECK(empty.searchByNameContains("a").count == 0 && empty.searchByCompany("GDEX").count == 0);
+}
+
+void testExceptionAlreadyCompleted() {
+    ParcelService service;
+    const Population pop = populate(service);
+    const Counts before = countsOf(service);
+    const string finished[] = {pop.collected, pop.returned, pop.cancelled, pop.missing};
+    const char* const names[] = {"Collected", "Returned", "Cancelled", "Missing"};
+    for (int i = 0; i < 4; ++i) {
+        const string& id = finished[i];
+        const string expected = string("already ") + names[i] + " (completed)";
+        expectRefused(service, before, service.completeProcessing(id, "Done"), expected.c_str(), "complete");
+        expectRefused(service, before, service.markCollected(id, ""), expected.c_str(), "collect");
+        expectRefused(service, before, service.markReturned(id, "Refused"), expected.c_str(), "return");
+        expectRefused(service, before, service.cancelParcel(id, "Duplicate"), expected.c_str(), "cancel");
+        expectRefused(service, before, service.reportMissing(id, "Lost"), expected.c_str(), "missing");
+        expectRefused(service, before, service.checkNotFinished(id), expected.c_str(), "checkNotFinished");
+        expectRefused(service, before, service.updateParcelDetails(id, ParcelEdit()), "can only be edited", "edit");
+        T1_CHECK(!service.holdParcel(id, "Checking").ok && !service.releaseHold(id).ok);
+        T1_CHECK(sameCounts(before, countsOf(service)));
+    }
+    // one wording for the same fact, whichever operation reports it
+    T1_CHECK(service.completeProcessing(pop.collected, "").message == service.markCollected(pop.collected, "").message);
+    T1_CHECK(service.checkNotFinished(pop.pending).ok && service.checkNotFinished(pop.ready).ok);
+}
+
+void testExceptionInvalidTransitions() {
+    ParcelService service;
+    const Population pop = populate(service);
+    const Counts before = countsOf(service);
+    expectRefused(service, before, service.markCollected(pop.received, ""), "only a parcel that is Ready", "collect a Received parcel");
+    expectRefused(service, before, service.markCollected(pop.pending, ""), "only a parcel that is Ready", "collect a Pending parcel");
+    expectRefused(service, before, service.holdParcel(pop.received, "Check"), "only Pending or Processing", "hold a Received parcel");
+    expectRefused(service, before, service.releaseHold(pop.pending), "not On Hold", "release a Pending parcel");
+    expectRefused(service, before, service.completeProcessing(pop.pending, ""), "not in Processing", "complete a Pending parcel");
+    expectRefused(service, before, service.completeProcessing(pop.received, ""), "sort and process it first", "complete a Received parcel");
+    expectRefused(service, before, service.completeProcessing(pop.ready, ""), "processing is complete", "complete a Ready parcel");
+    expectRefused(service, before, service.completeProcessing(pop.onHold, ""), "release it from hold first", "complete a held parcel");
+    expectRefused(service, before, service.canRemove(pop.pending), "only Received", "remove a Pending parcel");
+    expectRefused(service, before, service.removeRecord(pop.collected), "only Received", "remove a Collected parcel");
+}
+
+void testExceptionEmptyCollections() {
+    ParcelService service;
+    const Counts before = countsOf(service);
+    const Parcel* none = nullptr;
+    expectRefused(service, before, service.peekNextIncoming(none), "No incoming parcels", "peek, empty intake");
+    expectRefused(service, before, service.sortNextIncoming(Route::None, ""), "No incoming parcels", "sort next, empty intake");
+    expectRefused(service, before, service.processNext(none), "no pending parcels", "process next, empty heap");
+    int routed = 0;
+    int held = 0;
+    T1_CHECK(service.sortAllIncoming(routed, held) == 0 && routed == 0 && held == 0);
+    T1_CHECK(service.listPending().count == 0 && service.listAll().count == 0 && service.recentRegistrations().count == 0);
+    T1_CHECK(service.processedParcels().count == 0 && service.completedParcels().count == 0);
+    ArchiveEntry* entries = nullptr;
+    T1_CHECK(service.getArchiveEntries(entries) == 0 && entries == nullptr);
+    int counts[PARCEL_STATUS_COUNT];
+    service.statusCounts(counts);
+    int sum = 0;
+    for (int i = 0; i < PARCEL_STATUS_COUNT; ++i) {
+        sum += counts[i];
+    }
+    T1_CHECK(sum == 0);
+    ArchiveEntry latest;
+    T1_CHECK(!service.latestArchiveEntry(latest));
+    // registry with parcels, but nothing waiting in the heap or the archive
+    ParcelService onlyReceived;
+    makeParcelIn(onlyReceived, ParcelStatus::Received);
+    const Counts mid = countsOf(onlyReceived);
+    expectRefused(onlyReceived, mid, onlyReceived.processNext(none), "no pending parcels", "heap empty, intake not");
+    T1_CHECK(onlyReceived.listPending().count == 0 && onlyReceived.archiveCount() == 0);
+    T1_CHECK(onlyReceived.getArchiveEntries(entries) == 0);
+}
+
+void testExceptionBadInput() {
+    const string longText(5000, 'A');
+    // over-long input is rejected AND the message does not repeat 5000 characters
+    const OpResult id = validateParcelId(longText);
+    const OpResult recipient = validateRecipientId(longText);
+    const OpResult arrival = validateArrival(longText);
+    T1_CHECK(!id.ok && id.message.size() < 250 && id.message.find("...") != string::npos);
+    T1_CHECK(!recipient.ok && recipient.message.size() < 250);
+    T1_CHECK(!arrival.ok && arrival.message.size() < 250);
+    T1_CHECK(!validateRecipientName(longText).ok && !validateCompany(longText).ok && !validateRemarks(longText).ok);
+    T1_CHECK(!validateRecipientName(string(MAX_NAME_LEN + 1, 'a')).ok && validateRecipientName(string(MAX_NAME_LEN, 'a')).ok);
+    ParcelService service;
+    const OpResult unknown = service.markCollected(longText, "");
+    T1_CHECK(!unknown.ok && unknown.message.size() < 250);
+    // whitespace-only values count as missing
+    T1_CHECK(validateRecipientName("   ").message.find("Missing information") == 0);
+    T1_CHECK(validateParcelId("\t ").message.find("Missing information") == 0);
+    // invalid calendar dates and a date in the future
+    const Counts before = countsOf(service);
+    const Parcel* created = nullptr;
+    NewParcelInput in = makeInput("REC901", "Tan Ah Kow");
+    in.arrivalDateTime = "2025-02-30 10:00";
+    expectRefused(service, before, service.registerParcel(in, created), "Invalid Arrival Date/Time", "30 February");
+    in.arrivalDateTime = "2025-13-01 10:00";
+    expectRefused(service, before, service.registerParcel(in, created), "Invalid Arrival Date/Time", "month 13");
+    in.arrivalDateTime = "not a date";
+    expectRefused(service, before, service.registerParcel(in, created), "Invalid Arrival Date/Time", "text, not a date");
+    in.arrivalDateTime = "2099-01-01 10:00";
+    expectRefused(service, before, service.registerParcel(in, created), "cannot be in the future", "future arrival");
+    // commas, quotes and control characters never reach a CSV file
+    T1_CHECK(!validateRemarks("a,b").ok && !validateRemarks("a\"b").ok && !validateRemarks("a\tb").ok);
+}
+
+void testExceptionFilesAndStorage() {
+    ParcelService live;
+    const Population pop = populate(live);
+    const Counts before = countsOf(live);
+    // unwritable folder: the save fails with a message and the data in memory is untouched
+    const OpResult saved = live.saveToFile("tests/outputs/no_such_folder/parcels.csv");
+    expectRefused(live, before, saved, "Cannot write the parcel file", "unwritable folder");
+    // a corrupt file in merge mode adds only its valid rows and breaks nothing
+    ParcelService service;
+    loadDirectory(service);
+    LoadReport report;
+    T1_CHECK(service.loadFromFile(fixture("bad_rows.csv"), true, report).ok);
+    const Counts loaded = countsOf(service);
+    T1_CHECK(report.skipped == 6 && loaded.total == 2);
+    T1_CHECK(service.loadFromFile(fixture("garbage.txt"), false, report).ok && report.loaded == 0);
+    T1_CHECK(sameCounts(loaded, countsOf(service)));
+    checkInvariantsOf(service);
+    // an unreadable import changes nothing
+    expectRefused(service, loaded, service.importWorkbook("tests/outputs/does_not_exist.csv", true, report),
+                  "Cannot open the file", "import of a missing file");
+    T1_CHECK(!pop.pending.empty());
+}
+
+void testExceptions() {
+    testExceptionDuplicateId();
+    testExceptionInvalidRecipient();
+    testExceptionMissingInformation();
+    testExceptionParcelMissing();
+    testExceptionSearchNotFound();
+    testExceptionAlreadyCompleted();
+    testExceptionInvalidTransitions();
+    testExceptionEmptyCollections();
+    testExceptionBadInput();
+    testExceptionFilesAndStorage();
+}
+
 }  // namespace
 
 int runSelfTests() {
@@ -2679,6 +2966,8 @@ int runSelfTests() {
     testUpdateAndRemove();
     beginSuite("Persistence");
     testPersistence();
+    beginSuite("Exceptions");
+    testExceptions();
 
     cout << g_checks << " checks, " << g_failures << " failures\n";
 

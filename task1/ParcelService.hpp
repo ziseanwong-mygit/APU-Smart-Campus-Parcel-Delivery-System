@@ -140,6 +140,11 @@ public:
     // Any parcel that is not finished -> Missing. Note required.
     OpResult reportMissing(const string& parcelId, const string& note);
 
+    // Success unless the parcel does not exist or is already in a final status (Collected, Returned, Missing,
+    // Cancelled); then the message is the same "already ... (completed)" text transitionTo gives. The menus
+    // ask this BEFORE they ask for a reason or note, so staff never type text for an action that cannot happen.
+    OpResult checkNotFinished(const string& parcelId) const;
+
     // Hard delete, only for a Received parcel (mistaken entry) or a Cancelled one (clean-up). The parcel
     // leaves the registry, the intake queue and the recent buffer; its archive entry stays (a copy).
     OpResult removeRecord(const string& parcelId);
@@ -224,7 +229,8 @@ private:
     // updateParcelDetails). `changed` names the fields that differ, for the success message.
     OpResult applyEdit(Parcel& parcel, const Parcel& updated, const string& changed);
 
-    static string notFoundMessage(const string& parcelId);   // "No parcel found with ID X."
+    static string notFoundMessage(const string& parcelId);
+    static string finishedMessage(const Parcel& parcel);   // "Parcel X is already Y (completed); ..."   // "No parcel found with ID X."
 
     // Recipient check shared by registration and editing. `skip` is a parcel to leave out of the
     // consistency scan (the parcel being edited must not clash with its own old values).

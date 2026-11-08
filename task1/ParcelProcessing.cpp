@@ -37,8 +37,21 @@ string appendRemark(const string& existing, const string& note) {
 
 }  // namespace
 
+string ParcelService::finishedMessage(const Parcel& parcel) {
+    return "Parcel " + parcel.parcelId + " is already " + toDisplay(parcel.status) +
+           " (completed); no further processing is possible.";
+}
+
+OpResult ParcelService::checkNotFinished(const string& parcelId) const {
+    const Parcel* parcel = findMutable(parcelId);
+    if (parcel == nullptr) {
+        return OpResult::fail(notFoundMessage(parcelId));
+    }
+    return isTerminal(parcel->status) ? OpResult::fail(finishedMessage(*parcel)) : OpResult::success();
+}
+
 string ParcelService::notFoundMessage(const string& parcelId) {
-    return "No parcel found with ID " + normalizeParcelId(parcelId) + ".";
+    return "No parcel found with ID " + truncate(normalizeParcelId(parcelId), MAX_ECHO_LEN) + ".";
 }
 
 Parcel* ParcelService::findMutable(const string& parcelId) const {
@@ -51,8 +64,7 @@ OpResult ParcelService::transitionTo(Parcel& parcel, ParcelStatus newStatus, con
     const ParcelStatus oldStatus = parcel.status;
     // 1. A parcel in a final status can never change again ("processing an already completed parcel", R5).
     if (isTerminal(oldStatus)) {
-        return OpResult::fail("Parcel " + parcel.parcelId + " is already " + toDisplay(oldStatus) +
-                              " (completed); no further processing is possible.");
+        return OpResult::fail(finishedMessage(parcel));
     }
     // 2. The status table must allow the move.
     if (!isTransitionAllowed(oldStatus, newStatus)) {
@@ -185,7 +197,7 @@ OpResult ParcelService::completeProcessing(const string& parcelId, const string&
     }
     const string name = "Parcel " + parcel->parcelId;
     if (isTerminal(parcel->status)) {
-        return OpResult::fail(name + " is already " + toDisplay(parcel->status) + " (completed).");
+        return OpResult::fail(finishedMessage(*parcel));
     }
     if (parcel->status == ParcelStatus::ReadyForCollection || parcel->status == ParcelStatus::OutForDelivery) {
         return OpResult::fail(name + " is already " + toDisplay(parcel->status) + ": processing is complete.");

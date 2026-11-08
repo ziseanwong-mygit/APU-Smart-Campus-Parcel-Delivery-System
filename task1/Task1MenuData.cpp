@@ -3,6 +3,7 @@
 // asks and prints; saving, loading and importing are done by ParcelService.
 #include "Task1MenuData.hpp"
 
+#include <fstream>
 #include <iostream>
 
 #include "Config.hpp"
@@ -155,6 +156,19 @@ void importFlow(ParcelService& service) {
     autosave(service);
 }
 
+// Copies a file byte for byte. Used to keep the original of a parcel file that had unreadable rows, because
+// the next autosave rewrites the file without them. Returns false if the copy could not be made.
+bool copyFile(const string& from, const string& to) {
+    ifstream in(from.c_str(), ios::binary);
+    ofstream out(to.c_str(), ios::binary);
+    if (!in || !out) {
+        return false;
+    }
+    out << in.rdbuf();
+    out.flush();
+    return static_cast<bool>(out) || in.peek() == EOF;   // an empty source copies as an empty file
+}
+
 }  // namespace
 
 void autosave(const ParcelService& service) {
@@ -187,6 +201,10 @@ void loadStartupData(ParcelService& service) {
         printInfo("Loaded " + to_string(report.loaded) + " parcels from " + DATA_FILE_PATH + ".");
     } else {
         printLoadReport(string("Loaded parcels from ") + DATA_FILE_PATH, report, MAX_WARNINGS_SHOWN);
+        const string backup = string(DATA_FILE_PATH) + ".bad";
+        printInfo(copyFile(DATA_FILE_PATH, backup)
+                      ? "The skipped rows are kept: the original file was copied to " + backup + "."
+                      : "Could not keep a copy of the original file; the skipped rows will be lost at the next save.");
     }
 }
 

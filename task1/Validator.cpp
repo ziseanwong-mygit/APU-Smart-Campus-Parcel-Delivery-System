@@ -125,7 +125,7 @@ OpResult validateParcelId(const string& value) {
     // Two fixed styles keep IDs easy to scan on labels and reject typos such as P12, X77 or 1001.
     const string id = normalizeParcelId(value);
     if (!isTeamParcelId(id) && !isBriefParcelId(id)) {
-        return OpResult::fail("Invalid Parcel ID '" + id +
+        return OpResult::fail("Invalid Parcel ID '" + truncate(id, MAX_ECHO_LEN) +
                               "': use P + 4-6 digits (e.g. P1001) or P + 6 digits + 2 letters (e.g. P000000AA)");
     }
     return OpResult::success();
@@ -141,7 +141,7 @@ OpResult validateRecipientId(const string& value) {
                                           TEAM_RECIPIENT_MAX_DIGITS, 0);
     const bool briefStyle = matchesIdShape(id, string(1, RECIPIENT_ID_PREFIX), BRIEF_ID_DIGITS, BRIEF_ID_DIGITS, 0);
     if (!teamStyle && !briefStyle) {
-        return OpResult::fail("Invalid Recipient ID '" + id +
+        return OpResult::fail("Invalid Recipient ID '" + truncate(id, MAX_ECHO_LEN) +
                               "': use REC + 3-6 digits (e.g. REC001) or R + 6 digits (e.g. R000000)");
     }
     return OpResult::success();
@@ -189,7 +189,7 @@ OpResult validateArrival(const string& value, bool rejectFuture) {
     }
     string iso;
     if (!normalizeDateTimeInput(value, iso)) {
-        return OpResult::fail("Invalid Arrival Date/Time '" + trim(value) +
+        return OpResult::fail("Invalid Arrival Date/Time '" + truncate(trim(value), MAX_ECHO_LEN) +
                               "': use 2025-01-04 10:00 or 2025-01-04T10:00:00Z (real UTC time, years 2000-2100)");
     }
     // Typed input cannot be in the future (catches wrong-year typos). Loaders pass rejectFuture = false:

@@ -73,6 +73,11 @@ bool askStatusChange(const ParcelService& service, const string& textPrompt,
         return false;
     }
     id = parcel->parcelId;
+    const OpResult open = service.checkNotFinished(id);
+    if (!open.ok) {
+        printError(open.message);   // refuse BEFORE asking for a reason or a confirmation
+        return false;
+    }
     bool yes = true;
     if (!readValidated(textPrompt, validator, text, true) ||
         (!confirmVerb.empty() && (!confirm(confirmVerb + " " + id + "?", yes) || !yes))) {

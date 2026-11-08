@@ -35,6 +35,7 @@ constexpr int MAX_NAME_LEN = 50;
 constexpr int MIN_COMPANY_LEN = 2;
 constexpr int MAX_COMPANY_LEN = 30;
 constexpr int MAX_REMARKS_LEN = 80;
+constexpr int MAX_ECHO_LEN = 40;   // longest piece of user input repeated back in a message (long input is cut with "...")
 
 // ---- Data-structure tuning --------------------------------------------------
 constexpr int HASH_INITIAL_BUCKETS = 31;        // starting size of the registry hash table
