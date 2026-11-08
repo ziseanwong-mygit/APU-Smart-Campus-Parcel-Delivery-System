@@ -110,6 +110,23 @@ bool parseInt(const string& s, int& out) {
     return true;
 }
 
+int splitOnComma(const string& line, string fields[], int maxFields) {
+    int count = 0;
+    size_t start = 0;
+    while (true) {
+        const size_t comma = line.find(',', start);
+        const string piece = line.substr(start, comma == string::npos ? string::npos : comma - start);
+        if (count < maxFields) {
+            fields[count] = piece;
+        }
+        ++count;
+        if (comma == string::npos) {
+            return count;
+        }
+        start = comma + 1;
+    }
+}
+
 bool hasForbiddenChars(const string& s) {
     for (size_t i = 0; i < s.size(); ++i) {
         const unsigned char c = static_cast<unsigned char>(s[i]);

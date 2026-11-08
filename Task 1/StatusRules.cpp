@@ -21,21 +21,11 @@ const int TARGET_ORDER_COUNT = static_cast<int>(sizeof(TARGET_ORDER) / sizeof(TA
 class TransitionTable {
 public:
     TransitionTable() {
-        for (int f = 0; f < PARCEL_STATUS_COUNT; ++f) {
-            for (int t = 0; t < PARCEL_STATUS_COUNT; ++t) {
-                m_allowed[f][t] = false;
-            }
-        }
         fillTable();
     }
 
     bool allowed(ParcelStatus from, ParcelStatus to) const {
-        const int f = static_cast<int>(from);
-        const int t = static_cast<int>(to);
-        if (f < 0 || f >= PARCEL_STATUS_COUNT || t < 0 || t >= PARCEL_STATUS_COUNT) {
-            return false;
-        }
-        return m_allowed[f][t];
+        return m_allowed[static_cast<int>(from)][static_cast<int>(to)];
     }
 
 private:
@@ -81,7 +71,7 @@ private:
         allow(S::OutForDelivery, S::Missing);
     }
 
-    bool m_allowed[PARCEL_STATUS_COUNT][PARCEL_STATUS_COUNT];
+    bool m_allowed[PARCEL_STATUS_COUNT][PARCEL_STATUS_COUNT] = {};   // all false: a move is legal only if listed
 };
 
 // Built once, on first use.

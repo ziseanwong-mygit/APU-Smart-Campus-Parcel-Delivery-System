@@ -46,8 +46,8 @@ bool fromToken(const string& token, Route& out);
 
 // One parcel record. Owned by ParcelRegistry (Phase 4); queues and heap hold non-owning pointers.
 struct Parcel {
-    string parcelId;                       // P + 6 digits + 2 letters, immutable once registered
-    string recipientId;                    // R + 6 digits
+    string parcelId;                       // P1001 or P000000AA style, upper case, immutable once registered
+    string recipientId;                    // REC001 or R000000 style, upper case
     string recipientName;
     string deliveryCompany;
     ParcelType type = ParcelType::Standard;
@@ -55,7 +55,7 @@ struct Parcel {
     ParcelStatus status = ParcelStatus::Received;
     Route route = Route::None;             // set when the parcel is sorted
     string lastUpdated;                    // UTC ISO-8601, set on every change
-    string remarks;                        // optional note (hold reason, missing note ...)
+    string remarks;                        // optional note (hold reason, missing note ...); = the workbook's HandlingNotes
 };
 
 // What the completed-records stack stores: a COPY of the final facts, never a pointer to a Parcel,
@@ -77,6 +77,11 @@ public:
     ~ParcelList();
     ParcelList(const ParcelList&) = delete;
     ParcelList& operator=(const ParcelList&) = delete;
+
+    // Hands the pointer array over to the new list and leaves the old one empty. This is what lets a
+    // function RETURN a ParcelList by value (registry snapshots, search results) without copying
+    // the array and without two lists ever owning (and freeing) the same memory.   O(1)
+    ParcelList(ParcelList&& other) noexcept;
 
     // Returns the pointer at index i, or nullptr when i is outside 0..count-1.   O(1)
     Parcel* at(int i) const;

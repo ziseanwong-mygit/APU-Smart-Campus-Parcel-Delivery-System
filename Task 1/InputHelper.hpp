@@ -30,8 +30,7 @@ bool confirm(const string& prompt, bool& yes);
 bool readValidated(const string& prompt, OpResult (*validator)(const string&),
                    string& out, bool allowCancel);
 
-// ASCII layout helpers: a "=== TITLE ===" heading and a 60-character "-----" separator line.
+// Prints a "=== TITLE ===" heading.
 void printHeader(const string& title);
-void printLine();
 
 }  // namespace task1

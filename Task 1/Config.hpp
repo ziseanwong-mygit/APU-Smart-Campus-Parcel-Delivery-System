@@ -15,8 +15,19 @@
 namespace task1 {
 
 // ---- ID formats -------------------------------------------------------------
-constexpr char PARCEL_ID_PREFIX = 'P';      // Parcel ID  = 'P' + 6 digits + 2 uppercase letters
-constexpr char RECIPIENT_ID_PREFIX = 'R';   // Recipient ID = 'R' + 6 digits
+// Two styles are accepted (docs/DATASET_MAPPING.md section 2):
+//   team style  : Parcel P1001 (P + 4-6 digits), Recipient REC001 (REC + 3-6 digits)
+//   brief style : Parcel P000000AA (P + 6 digits + 2 letters), Recipient R000000 (R + 6 digits)
+constexpr char PARCEL_ID_PREFIX = 'P';
+constexpr char RECIPIENT_ID_PREFIX = 'R';                    // brief style
+constexpr const char* RECIPIENT_ID_TEAM_PREFIX = "REC";      // team style
+constexpr int TEAM_PARCEL_MIN_DIGITS = 4;
+constexpr int TEAM_PARCEL_MAX_DIGITS = 6;
+constexpr int TEAM_RECIPIENT_MIN_DIGITS = 3;
+constexpr int TEAM_RECIPIENT_MAX_DIGITS = 6;
+constexpr int BRIEF_ID_DIGITS = 6;                           // P000000AA and R000000
+constexpr int BRIEF_PARCEL_LETTERS = 2;                      // the "AA" in P000000AA
+constexpr int MIN_PARCEL_ID_DIGITS_GENERATED = 4;            // formatParcelId pads to P0007, never P7
 
 // ---- Field length limits ----------------------------------------------------
 constexpr int MIN_NAME_LEN = 2;
@@ -24,6 +35,7 @@ constexpr int MAX_NAME_LEN = 50;
 constexpr int MIN_COMPANY_LEN = 2;
 constexpr int MAX_COMPANY_LEN = 30;
 constexpr int MAX_REMARKS_LEN = 80;
+constexpr int MAX_ECHO_LEN = 40;   // longest piece of user input repeated back in a message (long input is cut with "...")
 
 // ---- Data-structure tuning --------------------------------------------------
 constexpr int HASH_INITIAL_BUCKETS = 31;        // starting size of the registry hash table
@@ -35,11 +47,15 @@ constexpr int PAGE_SIZE = 15;                   // rows per page in long listing
 
 // ---- Data files (relative to the working directory = project folder in VS) ---
 constexpr const char* DATA_FILE_PATH = "data/task1_parcels.csv";
-constexpr const char* SAMPLE_FILE_PATH = "data/task1_sample_parcels.csv";
 
-// ---- Known delivery companies (shown as a menu; "Other" is typed by staff) ---
+// ---- Generated Parcel IDs --------------------------------------------------------
+constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;   // the first auto-generated ID is P1001
+
+// ---- Known delivery companies (shown as a menu; "Other (type name)" is added by the menu) ---
+// The 10 companies of the team reference workbook. Other names such as SPX are typed under "Other".
 constexpr const char* const KNOWN_COMPANIES[] = {
-    "DHL", "SPX", "J&T Express", "FedEx", "Pos Laju", "Ninja Van", "Flash Express", "GDEX", "City-Link"
+    "Campus Express", "Pos Laju", "J&T Express", "DHL eCommerce", "Ninja Van",
+    "City-Link Express", "Flash Express", "GDEX", "Best Express", "ABX Express"
 };
 
 constexpr int KNOWN_COMPANY_COUNT =
