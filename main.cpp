@@ -101,44 +101,14 @@ static task3::ResourceManager       g_task3Manager;
 static ParcelBST                    g_task5Tree(true); // AVL balanced mode by default
 static bool                         g_task4Loaded = false;
 
+// One team-wide ID format (P1001 / REC001), so IDs are only trimmed and upper-cased here.
+// Nothing is invented: an invalid ID stays invalid and is rejected by the validators downstream.
 string toCanonicalParcelID(const string& rawID) {
-    string s = task2::toUpperStr(task2::trimStr(rawID));
-    if (isValidParcelID(s)) return s;
-    string digits;
-    for (size_t i = 0; i < s.size(); ++i) {
-        if (task2::isDigitCharT2(s[i])) digits += s[i];
-    }
-    if (digits.empty()) digits = "000001";
-    while (digits.size() < 6) digits = "0" + digits;
-    if (digits.size() > 6) digits = digits.substr(digits.size() - 6);
-    return "P" + digits + "AA";
+    return task2::toUpperStr(task2::trimStr(rawID));
 }
 
 string toCanonicalRecipientID(const string& rawRecID) {
-    string s = task2::toUpperStr(task2::trimStr(rawRecID));
-    if (isValidRecipientID(s)) return s;
-    string digits;
-    for (size_t i = 0; i < s.size(); ++i) {
-        if (task2::isDigitCharT2(s[i])) digits += s[i];
-    }
-    if (digits.empty()) digits = "000001";
-    while (digits.size() < 6) digits = "0" + digits;
-    if (digits.size() > 6) digits = digits.substr(digits.size() - 6);
-    return "R" + digits;
-}
-
-string toCanonicalIsoDateTime(const string& rawDT) {
-    string s = task2::trimStr(rawDT);
-    if (isValidDateTime(s)) return s;
-    if (s.size() == 16 && s[4] == '-' && s[7] == '-' && (s[10] == ' ' || s[10] == 'T')) {
-        string iso = s.substr(0, 10) + "T" + s.substr(11, 5) + ":00Z";
-        if (isValidDateTime(iso)) return iso;
-    }
-    if (s.size() == 19 && s[4] == '-' && s[7] == '-' && (s[10] == ' ' || s[10] == 'T')) {
-        string iso = s.substr(0, 10) + "T" + s.substr(11, 8) + "Z";
-        if (isValidDateTime(iso)) return iso;
-    }
-    return "2026-11-06T09:00:00Z";
+    return task2::toUpperStr(task2::trimStr(rawRecID));
 }
 
 string toCanonicalName(const string& rawName) {
@@ -204,7 +174,7 @@ void syncParcelsIntoTask5BST() {
         bstParcel.recipientName   = toCanonicalName(p->recipientName);
         bstParcel.deliveryCompany = toCanonicalCompany(p->deliveryCompany);
         bstParcel.parcelType      = isValidParcelType(p->parcelType) ? p->parcelType : "Standard Parcel";
-        bstParcel.arrivalDateTime = toCanonicalIsoDateTime(p->arrivalDateTime);
+        bstParcel.arrivalDateTime = task2::trimStr(p->arrivalDateTime);
         bstParcel.status          = isValidStatus(p->parcelStatus) ? p->parcelStatus : "Received";
 
         bstParcel.serviceType = NO_SERVICE;
@@ -221,10 +191,14 @@ void syncParcelsIntoTask5BST() {
         }
 
         string msg;
+        bool stored;
         if (g_task5Tree.search(bstParcel.parcelID) == NULL) {
-            g_task5Tree.insert(bstParcel, msg);
+            stored = g_task5Tree.insert(bstParcel, msg);
         } else {
-            g_task5Tree.update(bstParcel.parcelID, bstParcel, msg);
+            stored = g_task5Tree.update(bstParcel.parcelID, bstParcel, msg);
+        }
+        if (!stored) {
+            cout << "  [Task 5] Parcel " << bstParcel.parcelID << " not indexed: " << msg << "\n";
         }
         p = p->link;
     }
@@ -480,20 +454,21 @@ void runIntegratedTask1Bridge() {
             case 1: {
                 cout << "\n--- 1. REGISTER A NEW ARRIVING PARCEL ---\n";
                 string parcelID, recID, recName, company, notes;
-                if (!task2::promptLine("  Parcel ID (e.g. P1021 or P001021AA): ", parcelID)) break;
+                if (!task2::promptLine("  Parcel ID (e.g. P1021): ", parcelID)) break;
                 parcelID = task2::toUpperStr(parcelID);
                 if (!task2::isValidParcelIDFormat(parcelID)) {
-                    cout << "  [ERROR] Invalid Parcel ID format. Use P1021 or P001021AA.\n";
+                    cout << "  [ERROR] Invalid Parcel ID format. Use P + 4-6 digits, e.g. P1021.\n";
                     break;
                 }
                 if (g_task2Manager.findParcelById(parcelID) != NULL) {
                     cout << "  [ERROR] Duplicate Parcel ID: " << parcelID << " is already registered.\n";
                     break;
                 }
-                if (!task2::promptLine("  Recipient ID (e.g. REC021 or R000021): ", recID)) break;
+                if (!task2::promptLine("  Recipient ID (e.g. REC021): ", recID)) break;
                 recID = task2::toUpperStr(recID);
-                if (recID.empty()) {
-                    cout << "  [ERROR] Recipient ID is required.\n";
+                task1::OpResult recCheck = task1::validateRecipientId(recID);
+                if (!recCheck.ok) {
+                    cout << "  [ERROR] " << recCheck.message << "\n";
                     break;
                 }
                 if (!task2::promptLine("  Recipient Name: ", recName)) break;
@@ -554,12 +529,12 @@ void runIntegratedTask1Bridge() {
             }
             case 3: {
                 string pid;
-                if (!task2::promptLine("  Enter Parcel ID (e.g. P1001 or P001001AA): ", pid)) break;
+                if (!task2::promptLine("  Enter Parcel ID (e.g. P1001): ", pid)) break;
                 task2::ParcelNodeType* p = g_task2Manager.findParcelById(pid);
                 if (p == NULL) {
                     cout << "  [NOT FOUND] Parcel '" << pid << "' does not exist.\n";
                 } else {
-                    cout << "\n  Parcel ID        : " << p->parcelID << " (Canonical BST Key: " << toCanonicalParcelID(p->parcelID) << ")\n"
+                    cout << "\n  Parcel ID        : " << p->parcelID << "\n"
                          << "  Recipient        : " << p->recipientID << " - " << p->recipientName << "\n"
                          << "  Delivery Company : " << p->deliveryCompany << " (" << p->companyID << ")\n"
                          << "  Parcel Type      : " << p->parcelType << " (" << p->categoryID << ")\n"

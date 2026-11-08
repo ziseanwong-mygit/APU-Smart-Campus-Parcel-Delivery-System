@@ -90,7 +90,7 @@ static bool readResourceId(string& out) {
 
 // Reads the parcel ID and the optional request ID of a job.
 static bool readJob(string& parcelId, string& requestId) {
-    if (!readLine("  Parcel ID (e.g. P000123AB): ", parcelId)) return false;
+    if (!readLine("  Parcel ID (e.g. P1001): ", parcelId)) return false;
     parcelId = toUpperText(parcelId);
     if (!readLine("  Service Request ID (press Enter if none): ", requestId)) return false;
     requestId = toUpperText(requestId);

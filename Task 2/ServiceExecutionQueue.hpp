@@ -336,7 +336,7 @@ public:
                                      const string& recNameIn, const string& serviceType,
                                      const string& details, const string& staffID) {
         if (!isValidParcelIDFormat(parcelIDIn))
-            return {false, "Invalid Parcel ID format '" + parcelIDIn + "'. Expected P1001 or P000001AA."};
+            return {false, "Invalid Parcel ID format '" + parcelIDIn + "'. Expected P + 4-6 digits, e.g. P1001."};
         ParcelNodeType* p = findParcelById(parcelIDIn);
         if (p == NULL)
             return {false, "Invalid Parcel ID: Parcel '" + parcelIDIn + "' does not exist."};

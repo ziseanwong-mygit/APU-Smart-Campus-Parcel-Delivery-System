@@ -109,7 +109,9 @@ inline bool sameRecipientID(const string& a, const string& b) {
 
 inline bool isValidParcelIDFormat(const string& id) {
     string u = toUpperStr(trimStr(id));
-    return u.size() >= 5 && u[0] == 'P' && isDigitCharT2(u[1]);
+    if (u.size() < 5 || u.size() > 7 || u[0] != 'P') return false;   // P + 4-6 digits
+    for (size_t i = 1; i < u.size(); ++i) if (!isDigitCharT2(u[i])) return false;
+    return true;
 }
 
 // Priority Score Rule:

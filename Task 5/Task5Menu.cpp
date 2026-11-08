@@ -48,7 +48,7 @@ string upperText(const string& s) {
 
 bool sameTextIgnoringCase(const string& a, const string& b) { return upperText(a) == upperText(b); }
 
-// IDs are typed by staff, so " p000123ab " is accepted as P000123AB.
+// IDs are typed by staff, so " p1001 " is accepted as P1001.
 string readId(const string& prompt) { return upperText(trimText(readLine(prompt))); }
 
 // Numbered pick list (up to 2 digits). Returns "" for a blank or invalid choice.
@@ -68,12 +68,12 @@ string pickFrom(const string& title, const char* const list[], int n) {
 // Reads one parcel from the keyboard. The service type is not asked: it belongs to Task 2.
 Parcel readParcel() {
     Parcel p;
-    p.parcelID = readId("Parcel ID (P000000AA): ");
-    p.recipientID = readId("Recipient ID (R000000): ");
+    p.parcelID = readId("Parcel ID (e.g. P1001): ");
+    p.recipientID = readId("Recipient ID (e.g. REC001): ");
     p.recipientName = collapseSpaces(readLine("Recipient Name: "));
     p.deliveryCompany = collapseSpaces(readLine("Delivery Company: "));
     p.parcelType = pickFrom("Parcel Type / Category:", PARCEL_TYPES, PARCEL_TYPE_COUNT);
-    p.arrivalDateTime = trimText(readLine("Arrival (2025-01-04T10:00:00Z): "));
+    p.arrivalDateTime = trimText(readLine("Arrival (e.g. 2026-11-06 09:00): "));
     p.status = pickFrom("Parcel Status:", PARCEL_STATUSES, STATUS_COUNT);
     p.serviceType = NO_SERVICE;
     return p;
@@ -99,13 +99,13 @@ string readCategory() {
 
 void loadSample(ParcelBST& tree) {
     const Parcel samples[] = {
-        {"P000005AA", "R000001", "Lim Shu Ye",   "DHL",      "Standard Parcel",         NO_SERVICE, "2025-01-04T10:00:00Z", "Received"},
-        {"P000002AB", "R000002", "Ker Jong",     "J&T",      "Fragile Parcel",          NO_SERVICE, "2025-01-04T10:05:00Z", "Pending"},
-        {"P000008AC", "R000003", "Sean Tan",     "FedEx",    "Document",                NO_SERVICE, "2025-01-04T10:10:00Z", "Received"},
-        {"P000001AD", "R000004", "Shu Zinn",     "DHL",      "Large Parcel",            NO_SERVICE, "2025-01-04T10:15:00Z", "Processing"},
-        {"P000003AE", "R000005", "Amy Chan",     "Pos Laju", "Standard Parcel",         NO_SERVICE, "2025-01-04T10:20:00Z", "Received"},
-        {"P000007AF", "R000006", "Brian Nelson", "DHL",      "Special-Handling Parcel", NO_SERVICE, "2025-01-04T10:25:00Z", "Pending"},
-        {"P000009AG", "R000007", "Amina Abu",    "J&T",      "Document",                NO_SERVICE, "2025-01-04T10:30:00Z", "Received"},
+        {"P1005", "REC001", "Lim Shu Ye",   "DHL",      "Standard Parcel",         NO_SERVICE, "2026-11-06 10:00", "Received"},
+        {"P1002", "REC002", "Ker Jong",     "J&T",      "Fragile Parcel",          NO_SERVICE, "2026-11-06 10:05", "Pending"},
+        {"P1008", "REC003", "Sean Tan",     "FedEx",    "Document",                NO_SERVICE, "2026-11-06 10:10", "Received"},
+        {"P1001", "REC004", "Shu Zinn",     "DHL",      "Large Parcel",            NO_SERVICE, "2026-11-06 10:15", "Processing"},
+        {"P1003", "REC005", "Amy Chan",     "Pos Laju", "Standard Parcel",         NO_SERVICE, "2026-11-06 10:20", "Received"},
+        {"P1007", "REC006", "Brian Nelson", "DHL",      "Special-Handling Parcel", NO_SERVICE, "2026-11-06 10:25", "Pending"},
+        {"P1009", "REC007", "Amina Abu",    "J&T",      "Document",                NO_SERVICE, "2026-11-06 10:30", "Received"},
     };
     for (size_t i = 0; i < sizeof(samples) / sizeof(samples[0]); i++) {
         string msg;
@@ -150,7 +150,7 @@ void runTask5Menu(ParcelBST& tree) {
         }
         case 2: {
             string id = readId("Parcel ID to search: ");
-            if (!isValidParcelID(id)) { cout << "[ERROR] Invalid Parcel ID (expected P000000AA)." << endl; break; }
+            if (!isValidParcelID(id)) { cout << "[ERROR] Invalid Parcel ID (expected P + 4-6 digits, e.g. P1001)." << endl; break; }
             const Parcel* found = tree.search(id);
             if (found) { cout << "[FOUND]" << endl; tree.displayParcel(*found); }
             else cout << "[NOT FOUND] Parcel " << id << " does not exist." << endl;

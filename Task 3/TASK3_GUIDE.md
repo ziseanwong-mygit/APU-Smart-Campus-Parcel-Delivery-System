@@ -93,7 +93,7 @@ Option 2 in the menu shows the array `front index` and `rear index`, so you can 
 | Resource becomes unavailable during processing | `updateStatus` (Occupied → Unavailable/Maintenance) | Parcel is **automatically moved** to another suitable resource, or a warning is shown if none is free |
 | Invalid Resource ID | every function that takes an ID | "Invalid Resource ID: ZZ99 does not exist." |
 | Selecting an unavailable resource | `assignToChosen` | "Cannot select CC01: it is currently Occupied." |
-| Duplicate active assignment | `validateJob` | "parcel P000001AA is already being handled by CC01" (same check for request ID) |
+| Duplicate active assignment | `validateJob` | "parcel P1001 is already being handled by CC01" (same check for request ID) |
 | Invalid release | `releaseResource` | "Invalid release: DP01 is Available and is not handling any parcel." |
 | Invalid update | `updateStatus` | same status again; setting "Occupied" without a parcel is refused |
 | Extra: queue full / empty | `registerResource`, `assignAutomatic` | "maximum of 20 resources reached (circular queue is full)" |
