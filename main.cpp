@@ -51,9 +51,17 @@
 #include "Task 1/SelfTest.cpp"
 
 // -----------------------------------------------------------------------------
-// 2. INCLUDE TASK 2 (Lim Shu Ye - header-only modules in "Task 2/")
+// 2. INCLUDE TASK 2 (Lim Shu Ye - 3 files in "Task 2/" or "task2/")
 // -----------------------------------------------------------------------------
-#include "Task 2/ServiceManagement.cpp"
+#if __has_include("Task 2/Task2_ServiceManagement.cpp")
+    #include "Task 2/Task2_ServiceManagement.cpp"
+#elif __has_include("Task 2/ServiceManagement.cpp")
+    #include "Task 2/ServiceManagement.cpp"
+#elif __has_include("task2/Task2_ServiceManagement.cpp")
+    #include "task2/Task2_ServiceManagement.cpp"
+#elif __has_include("task2/ServiceManagement.cpp")
+    #include "task2/ServiceManagement.cpp"
+#endif
 
 // -----------------------------------------------------------------------------
 // 3. INCLUDE TASK 3 (Ong Zinn Hong - files in "Task 3/")
@@ -480,10 +488,10 @@ void runIntegratedTask1Bridge() {
             case 1: {
                 cout << "\n--- 1. REGISTER A NEW ARRIVING PARCEL ---\n";
                 string parcelID, recID, recName, company, notes;
-                if (!task2::promptLine("  Parcel ID (e.g. P1021 or P001021AA): ", parcelID)) break;
+                if (!task2::promptLine("  Parcel ID (e.g. P1021): ", parcelID)) break;
                 parcelID = task2::toUpperStr(parcelID);
                 if (!task2::isValidParcelIDFormat(parcelID)) {
-                    cout << "  [ERROR] Invalid Parcel ID format. Use P1021 or P001021AA.\n";
+                    cout << "  [ERROR] Invalid Parcel ID format. Use P followed by 4 digits (e.g. P1021).\n";
                     break;
                 }
                 if (g_task2Manager.findParcelById(parcelID) != NULL) {
@@ -540,7 +548,7 @@ void runIntegratedTask1Bridge() {
                 g_task2Manager.loadFromCSV();
                 syncParcelsIntoTask5BST();
                 task2::syncTask2RecordActivity(
-                    parcelID, "", "", "Parcel Registration", "STF001",
+                    parcelID, "", "", "Parcel Registration", "ST01",
                     "", "Received", "", "", "", "",
                     "New parcel registered at delivery centre", false);
 
@@ -605,7 +613,7 @@ void runIntegratedTask1Bridge() {
                 g_task2Manager.saveToCSV();
                 task2::syncTask2UpdateParcel(p->parcelID, targetStatusStr, "None");
                 task2::syncTask2RecordActivity(
-                    p->parcelID, "", "", "Status Change", "STF001",
+                    p->parcelID, "", "", "Status Change", "ST01",
                     prevStatus, targetStatusStr, "", "", "", "",
                     "Parcel sorted/updated in Task 1", true);
                 cout << "  [OK] Parcel " << p->parcelID << " updated from '" << prevStatus
@@ -637,12 +645,13 @@ void displaySystemWideDashboard() {
     cout << "====================================================================================================\n";
     cout << "  [Task 1] Parcel Intake & Registry     : " << totalParcels
          << " parcels loaded from Parcels.csv (Transition table: 26 valid rules)\n";
+    g_task2Manager.rebuildActiveStructures();
     cout << "  [Task 2] Service Request Management   : " << totalRequests << " total requests | "
-         << g_task2Manager.getPendingPriorityQueue().size() << " Pending in Linked Priority Queue | "
-         << g_task2Manager.getProcessingFIFOQueue().size() << " in Linked FIFO Queue\n";
-    if (g_task2Manager.getPendingPriorityQueue().peekNext() != NULL) {
-        const task2::ServiceRequestRecord* top = g_task2Manager.getPendingPriorityQueue().peekNext();
-        cout << "           -> Next Priority Request     : " << top->requestID << " (Parcel "
+         << g_task2Manager.getPendingPriorityQueue().size() << " Pending in Priority Queue | "
+         << g_task2Manager.getNormalActiveQueue().size() << " Pending in Normal Active Queue\n";
+    if (g_task2Manager.nextPendingRequest() != NULL) {
+        const task2::ServiceRequestRecord* top = g_task2Manager.nextPendingRequest();
+        cout << "           -> Next Pending Request      : " << top->requestID << " (Parcel "
              << top->parcelID << ", " << top->serviceType << ", Score " << top->priorityScore << ")\n";
     }
     cout << "  [Task 3] Counter & Delivery Resources : " << g_task3Manager.getQueue().size() << "/"
@@ -703,8 +712,11 @@ int main(int argc, char* argv[]) {
         }
 
         if (choice == 0) {
+            if (g_task4Loaded) {
+                task4_module::saveResources();
+                task4_module::saveActivities();
+            }
             g_task2Manager.saveToCSV();
-            if (g_task4Loaded) task4_module::saveAllData();
             std::cout << "\nAll CSV records saved. Thank you for using the Smart Campus Parcel System!\n";
             break;
         }
