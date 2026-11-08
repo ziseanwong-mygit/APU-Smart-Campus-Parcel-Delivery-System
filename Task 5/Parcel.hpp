@@ -1,6 +1,8 @@
 #ifndef PARCEL_HPP
 #define PARCEL_HPP
 
+#include <cstdio>
+#include <ctime>
 #include <string>
 using namespace std;
 
@@ -9,6 +11,12 @@ using namespace std;
 //   Parcel ID  : P000000AA          Recipient ID : R000000
 //   Date/Time  : ISO 8601 YYYY-MM-DDThh:mm:ssZ
 // Parcel Category is the same field as Parcel Type.
+//
+// The field rules below follow Task 1 (Parcel Intake), because parcels are registered there first
+// and Task 5 must accept everything Task 1 accepts (and nothing Task 1 would reject):
+//   Recipient Name   : 2-50 chars, letters, space and  ' - . / @
+//   Delivery Company : 2-30 chars, letters, digits, space and  & - .
+//   Arrival Date/Time: real UTC time, years 2000-2100, not in the future
 // ---------------------------------------------------------------------------
 
 const string NO_SERVICE = "None";   // Service Type before a request exists
@@ -67,23 +75,30 @@ inline bool isValidRecipientID(const string& id) {
     return true;
 }
 
+// Same length limits as Task 1 (Config.hpp): name 2-50, company 2-30.
+const size_t MIN_NAME_LENGTH = 2, MAX_NAME_LENGTH = 50;
+const size_t MIN_COMPANY_LENGTH = 2, MAX_COMPANY_LENGTH = 30;
+const int MIN_ARRIVAL_YEAR = 2000, MAX_ARRIVAL_YEAR = 2100;
+
+// Letters, space and  ' - . / @   (Task 1 name rule)
 inline bool isValidName(const string& name) {
-    if (name.empty() || name.size() > 50) return false;
+    if (name.size() < MIN_NAME_LENGTH || name.size() > MAX_NAME_LENGTH) return false;
     if (name[0] == ' ' || name[name.size() - 1] == ' ') return false;
     for (size_t i = 0; i < name.size(); i++) {
         char c = name[i];
-        if (!isLetterChar(c) && c != ' ' && c != '-' && c != '.' && c != '\'')
+        if (!isLetterChar(c) && c != ' ' && c != '-' && c != '.' && c != '\'' && c != '/' && c != '@')
             return false;
     }
     return true;
 }
 
+// Letters, digits, space and  & - .   (Task 1 company rule)
 inline bool isValidCompany(const string& company) {
-    if (company.empty() || company.size() > 30) return false;
+    if (company.size() < MIN_COMPANY_LENGTH || company.size() > MAX_COMPANY_LENGTH) return false;
     if (company[0] == ' ' || company[company.size() - 1] == ' ') return false;
     for (size_t i = 0; i < company.size(); i++) {
         char c = company[i];
-        if (!isLetterChar(c) && !isDigitChar(c) && c != ' ' && c != '-' && c != '&')
+        if (!isLetterChar(c) && !isDigitChar(c) && c != ' ' && c != '-' && c != '&' && c != '.')
             return false;
     }
     return true;
@@ -95,7 +110,7 @@ inline bool isValidServiceType(const string& s) {
     return s == NO_SERVICE || inList(s, SERVICE_TYPES, SERVICE_COUNT);
 }
 
-// YYYY-MM-DDThh:mm:ssZ with calendar-aware day check
+// YYYY-MM-DDThh:mm:ssZ with calendar-aware day check, years 2000-2100 (same range as Task 1)
 inline bool isValidDateTime(const string& dt) {
     if (dt.size() != 20) return false;
     if (dt[4] != '-' || dt[7] != '-' || dt[10] != 'T' ||
@@ -110,11 +125,34 @@ inline bool isValidDateTime(const string& dt) {
     int hour  = (dt[11]-'0')*10 + (dt[12]-'0');
     int min   = (dt[14]-'0')*10 + (dt[15]-'0');
     int sec   = (dt[17]-'0')*10 + (dt[18]-'0');
+    if (year < MIN_ARRIVAL_YEAR || year > MAX_ARRIVAL_YEAR) return false;
     if (month < 1 || month > 12 || hour > 23 || min > 59 || sec > 59) return false;
     int daysInMonth[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
     bool leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
     int maxDay = daysInMonth[month - 1] + ((month == 2 && leap) ? 1 : 0);
     return day >= 1 && day <= maxDay;
+}
+
+// Current UTC time as "YYYY-MM-DDThh:mm:ssZ" (portable: gmtime_s on Windows, gmtime_r elsewhere).
+inline string currentUtcDateTime() {
+    time_t now = time(nullptr);
+    tm parts = tm();
+#ifdef _WIN32
+    if (gmtime_s(&parts, &now) != 0) return "2000-01-01T00:00:00Z";
+#else
+    if (gmtime_r(&now, &parts) == nullptr) return "2000-01-01T00:00:00Z";
+#endif
+    char buffer[24];
+    snprintf(buffer, sizeof(buffer), "%04d-%02d-%02dT%02d:%02d:%02dZ",
+             parts.tm_year + 1900, parts.tm_mon + 1, parts.tm_mday,
+             parts.tm_hour, parts.tm_min, parts.tm_sec);
+    return buffer;
+}
+
+// True when dt is a valid timestamp later than the current UTC time. Valid timestamps all have the
+// same fixed width with the biggest unit first, so comparing the text compares the points in time.
+inline bool isFutureDateTime(const string& dt) {
+    return isValidDateTime(dt) && dt > currentUtcDateTime();
 }
 
 // Returns "" when the record is valid, otherwise the first problem found.
@@ -128,15 +166,17 @@ inline string validateParcel(const Parcel& p) {
     if (!isValidRecipientID(p.recipientID))
         return "Invalid Recipient ID (expected R000000, e.g. R000045).";
     if (!isValidName(p.recipientName))
-        return "Invalid Recipient Name (letters, spaces, - . ' only; max 50).";
+        return "Invalid Recipient Name (2-50 characters: letters, space and ' - . / @ only).";
     if (!isValidCompany(p.deliveryCompany))
-        return "Invalid Delivery Company (letters, digits, space, - & only; max 30).";
+        return "Invalid Delivery Company (2-30 characters: letters, digits, space and & - . only).";
     if (!isValidParcelType(p.parcelType))
         return "Invalid Parcel Type/Category.";
     if (!isValidServiceType(p.serviceType))
         return "Invalid Service Type.";
     if (!isValidDateTime(p.arrivalDateTime))
-        return "Invalid Arrival Date/Time (expected 2025-01-04T10:00:00Z).";
+        return "Invalid Arrival Date/Time (expected a real UTC time like 2025-01-04T10:00:00Z, years 2000-2100).";
+    if (isFutureDateTime(p.arrivalDateTime))
+        return "Invalid Arrival Date/Time: it cannot be in the future.";
     if (!isValidStatus(p.status))
         return "Invalid Parcel Status.";
     return "";

@@ -41,10 +41,9 @@ ParcelBST::Node* ParcelBST::rotateLeft(Node* x) {
     return y;
 }
 
-// Refresh the height; in AVL mode also restore |balance factor| <= 1.
+// Refresh the height, then restore |balance factor| <= 1 with rotations if needed.
 ParcelBST::Node* ParcelBST::rebalance(Node* n) {
     updateHeight(n);
-    if (!useAVL) return n;
 
     int bf = balanceFactor(n);
     if (bf > 1) {                                   // left heavy
@@ -63,7 +62,7 @@ ParcelBST::Node* ParcelBST::rebalance(Node* n) {
 // ---------------------------------------------------------------------------
 // Construction / destruction
 // ---------------------------------------------------------------------------
-ParcelBST::ParcelBST(bool balanced) : root(0), count(0), useAVL(balanced) {}
+ParcelBST::ParcelBST(bool) : root(0), count(0) {}
 
 ParcelBST::~ParcelBST() { destroy(root); }
 
@@ -246,17 +245,23 @@ bool ParcelBST::updateStatus(const string& parcelID, const string& newStatus, st
 // ---------------------------------------------------------------------------
 // Display helpers
 // ---------------------------------------------------------------------------
+// Column widths of the parcel table. Company is wide enough for the known company names
+// (e.g. "City-Link Express"); only unusually long names and companies are cut for display.
+static const int NAME_COLUMN = 24;       // shows up to 23 characters
+static const int COMPANY_COLUMN = 20;    // shows up to 19 characters
+
 void ParcelBST::printHeader() {
     cout << left << setw(11) << "Parcel ID" << setw(10) << "Recip. ID"
-         << setw(18) << "Recipient Name" << setw(10) << "Company"
+         << setw(NAME_COLUMN) << "Recipient Name" << setw(COMPANY_COLUMN) << "Company"
          << setw(25) << "Type/Category" << setw(22) << "Service"
          << setw(22) << "Arrival" << "Status" << endl;
-    cout << string(135, '-') << endl;
+    cout << string(11 + 10 + NAME_COLUMN + COMPANY_COLUMN + 25 + 22 + 22 + 20, '-') << endl;
 }
 
 void ParcelBST::printRow(const Parcel& p) {
     cout << left << setw(11) << p.parcelID << setw(10) << p.recipientID
-         << setw(18) << p.recipientName.substr(0, 17) << setw(10) << p.deliveryCompany.substr(0, 9)
+         << setw(NAME_COLUMN) << p.recipientName.substr(0, NAME_COLUMN - 1)
+         << setw(COMPANY_COLUMN) << p.deliveryCompany.substr(0, COMPANY_COLUMN - 1)
          << setw(25) << p.parcelType << setw(22) << p.serviceType
          << setw(22) << p.arrivalDateTime << p.status << endl;
 }
@@ -372,7 +377,7 @@ void ParcelBST::displayStructure() const {
     if (isEmpty()) { cout << "No parcel records stored (structure is empty)." << endl; return; }
     cout << "Parcel organisation structure (right branch on top, root at left):" << endl;
     printStructure(root, 0);
-    cout << "Mode: " << (useAVL ? "AVL (self-balancing)" : "Plain BST")
+    cout << "Mode: AVL (self-balancing)"
          << " | Records: " << count << " | Height: " << height() << endl;
 }
 
@@ -391,6 +396,40 @@ void ParcelBST::displayCategorySummary() const {
     cout << "Parcels per category:" << endl;
     for (int i = 0; i < PARCEL_TYPE_COUNT; i++)
         cout << "  " << left << setw(25) << PARCEL_TYPES[i] << counts[i] << endl;
+}
+
+// ---------------------------------------------------------------------------
+// Search by category. The tree is ordered by Parcel ID, so a category cannot be found by walking
+// down the tree; instead one in-order walk (O(n)) prints the matches already sorted by Parcel ID.
+// Returns the number found, 0 for a valid but empty category, -1 when nothing could be searched.
+// ---------------------------------------------------------------------------
+int ParcelBST::searchByCategory(const string& category, string& message) const {
+    int index = -1;
+    for (int i = 0; i < PARCEL_TYPE_COUNT; i++)
+        if (category == PARCEL_TYPES[i]) index = i;
+    if (index < 0) {
+        message = "Invalid category '" + category + "'. Valid categories: ";
+        for (int i = 0; i < PARCEL_TYPE_COUNT; i++)
+            message += string(i == 0 ? "" : ", ") + PARCEL_TYPES[i];
+        message += ".";
+        return -1;
+    }
+    if (isEmpty()) {
+        message = "Cannot search: the parcel structure is empty.";
+        return -1;
+    }
+    int counts[PARCEL_TYPE_COUNT] = {0};
+    countByType(root, counts);
+    int found = counts[index];
+    if (found == 0) {
+        message = "No parcels found in category '" + category + "' (the category exists but has no parcels).";
+        return 0;
+    }
+    printHeader();
+    int shown = 0;
+    inorder(root, category, shown);
+    message = to_string(found) + " parcel(s) found in category '" + category + "'.";
+    return found;
 }
 
 // ---------------------------------------------------------------------------
