@@ -158,6 +158,32 @@ bool buildParcel(const string row[], int rowCount, const ColumnMap& map, Parcel&
     return true;
 }
 
+// How many columns a data row needs: up to the last REQUIRED column of this file's header.
+int requiredWidth(const ColumnMap& map) {
+    int needed = 0;
+    for (int c = 0; c < REQUIRED_COLUMNS; ++c) {
+        needed = map.index[c] + 1 > needed ? map.index[c] + 1 : needed;
+    }
+    return needed;
+}
+
+// One data row: build the parcel, let the callback accept or refuse it, record the outcome.
+void importRow(int lineNumber, const string row[], int count, const ColumnMap& map, ParcelCallback onParcel,
+               void* context, LoadReport& report) {
+    ++report.rowsRead;
+    string message;
+    Parcel parcel;
+    bool accepted = false;
+    const int needed = requiredWidth(map);
+    if (count < needed) {
+        message = "too few columns (found " + to_string(count) + ", need " + to_string(needed) + ")";
+    } else if (buildParcel(row, count, map, parcel, message)) {
+        message.clear();
+        accepted = onParcel(parcel, context, message);   // duplicates, recipient checks ... explained in `message`
+    }
+    report.recordRow(lineNumber, accepted, message);
+}
+
 }  // namespace
 
 int splitCsvLineQuoted(const string& line, string fields[], int maxFields) {
@@ -230,28 +256,7 @@ OpResult importWorkbookCsv(const string& path, ParcelCallback onParcel, void* co
         if (allBlank(cells, count)) {
             continue;   // the Excel sheet pads empty rows with commas
         }
-        ++report.rowsRead;
-        string message;
-        Parcel parcel;
-        bool accepted = false;
-        int needed = 0;   // columns the row must have: up to the last required column
-        for (int c = 0; c < REQUIRED_COLUMNS; ++c) {
-            needed = map.index[c] + 1 > needed ? map.index[c] + 1 : needed;
-        }
-        if (count < needed) {
-            message = "too few columns (found " + to_string(count) + ", need " + to_string(needed) + ")";
-        } else if (buildParcel(cells, count, map, parcel, message)) {
-            message.clear();
-            accepted = onParcel(parcel, context, message);   // duplicates, recipient checks ... explained in `message`
-        }
-        if (accepted) {
-            ++report.loaded;
-        } else {
-            ++report.skipped;
-        }
-        if (!message.empty()) {
-            report.addWarning(lineNumber, message);
-        }
+        importRow(lineNumber, cells, count, map, onParcel, context, report);
     }
     if (!headerFound) {
         return OpResult::fail("No header line containing ParcelID was found in " + path);

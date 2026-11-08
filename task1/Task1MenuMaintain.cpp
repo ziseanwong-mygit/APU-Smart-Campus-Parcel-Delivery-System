@@ -98,6 +98,34 @@ bool askNewType(int& choice) {
     return readMenuChoice("New parcel type [0-" + to_string(PARCEL_TYPE_COUNT) + "]: ", 0, PARCEL_TYPE_COUNT, choice);
 }
 
+// Asks for every field (Enter = keep) and fills `edit` with the ones staff want to change.
+// Returns false if staff cancel or the input ends.
+bool askEdit(ParcelEdit& edit) {
+    string name;
+    string recipientId;
+    string company;
+    string arrival;
+    int typeChoice = 0;
+    if (!readValidated("New recipient name (Enter = keep, x = cancel): ", optionalName, name, true) ||
+        !readValidated("New recipient ID (Enter = keep, x = cancel): ", optionalRecipientId, recipientId, true) ||
+        !readValidated("New delivery company (Enter = keep, x = cancel): ", optionalCompany, company, true) ||
+        !askNewType(typeChoice) ||
+        !readValidated("New arrival date/time (Enter = keep, x = cancel): ", optionalArrival, arrival, true)) {
+        return false;
+    }
+    edit.setName = !name.empty();
+    edit.name = name;
+    edit.setRecipientId = !recipientId.empty();
+    edit.recipientId = recipientId;
+    edit.setCompany = !company.empty();
+    edit.company = company;
+    edit.setType = typeChoice != 0;
+    edit.type = static_cast<ParcelType>(typeChoice == 0 ? 0 : typeChoice - 1);
+    edit.setArrival = !arrival.empty();
+    edit.arrival = arrival;
+    return true;
+}
+
 void editFlow(ParcelService& service) {
     const Parcel* parcel = askExistingParcel(service);
     if (parcel == nullptr) {
@@ -111,32 +139,9 @@ void editFlow(ParcelService& service) {
         printError(editable.message);
         return;
     }
-    string name;
-    string recipientId;
-    string company;
-    string arrival;
-    int typeChoice = 0;
-    if (!readValidated("New recipient name (Enter = keep, x = cancel): ", optionalName, name, true) ||
-        !readValidated("New recipient ID (Enter = keep, x = cancel): ", optionalRecipientId, recipientId, true) ||
-        !readValidated("New delivery company (Enter = keep, x = cancel): ", optionalCompany, company, true) ||
-        !askNewType(typeChoice) ||
-        !readValidated("New arrival date/time (Enter = keep, x = cancel): ", optionalArrival, arrival, true)) {
-        printInfo("Cancelled. Nothing was changed.");
-        return;
-    }
     ParcelEdit edit;
-    edit.setName = !name.empty();
-    edit.name = name;
-    edit.setRecipientId = !recipientId.empty();
-    edit.recipientId = recipientId;
-    edit.setCompany = !company.empty();
-    edit.company = company;
-    edit.setType = typeChoice != 0;
-    edit.type = static_cast<ParcelType>(typeChoice == 0 ? 0 : typeChoice - 1);
-    edit.setArrival = !arrival.empty();
-    edit.arrival = arrival;
     bool apply = false;
-    if (!confirm("Apply these changes to " + id + "?", apply) || !apply) {
+    if (!askEdit(edit) || !confirm("Apply these changes to " + id + "?", apply) || !apply) {
         printInfo("Cancelled. Nothing was changed.");
         return;
     }

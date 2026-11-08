@@ -8,6 +8,7 @@
 // ParcelService::transitionTo.
 #include "ParcelStorage.hpp"
 
+#include <cctype>
 #include <cstdio>
 #include <fstream>
 
@@ -35,7 +36,7 @@ string csvSafe(const string& text) {
             out[i] = ';';
         } else if (out[i] == '"') {
             out[i] = '\'';
-        } else if (c < 32 || c == 127) {
+        } else if (iscntrl(c) != 0) {
             out[i] = ' ';
         }
     }
@@ -93,6 +94,17 @@ void LoadReport::addWarning(int lineNumber, const string& text) {
         warnings[warningCount++] = "line " + to_string(lineNumber) + ": " + text;
     } else {
         ++moreWarnings;
+    }
+}
+
+void LoadReport::recordRow(int lineNumber, bool accepted, const string& message) {
+    if (accepted) {
+        ++loaded;
+    } else {
+        ++skipped;
+    }
+    if (!message.empty()) {
+        addWarning(lineNumber, message);
     }
 }
 
@@ -160,14 +172,7 @@ OpResult loadParcels(const string& path, ParcelCallback onParcel, void* context,
             message.clear();
             accepted = onParcel(parcel, context, message);   // the callback explains a refusal in `message`
         }
-        if (accepted) {
-            ++report.loaded;
-        } else {
-            ++report.skipped;
-        }
-        if (!message.empty()) {
-            report.addWarning(lineNumber, message);
-        }
+        report.recordRow(lineNumber, accepted, message);
     }
     if (file.bad()) {
         return OpResult::fail("Reading the parcel file failed: " + path);

@@ -30,6 +30,9 @@ struct LoadReport {
 
     // Records "line N: text". O(1)
     void addWarning(int lineNumber, const string& text);
+
+    // Counts one data row as loaded or skipped and keeps its message (if any) as a warning. O(1)
+    void recordRow(int lineNumber, bool accepted, const string& message);
 };
 
 // Decides whether a parsed parcel is accepted. Returns true to accept. `message` is filled in either way:

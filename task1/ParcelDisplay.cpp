@@ -20,6 +20,18 @@ constexpr size_t BOX_INNER_WIDTH = 48;
 constexpr size_t LABEL_WIDTH = 16;
 constexpr size_t VALUE_WIDTH = 28;
 
+// "2026-11-06T09:15:00Z" is shown as "2026-11-06 09:15" (the seconds are rarely useful on screen).
+// Text that is not a full ISO time is shown unchanged.
+string shortArrival(const string& iso) {
+    constexpr size_t DATE_LEN = 10;      // "2026-11-06"
+    constexpr size_t TIME_START = 11;    // the "09:15" part starts after the 'T'
+    constexpr size_t TIME_LEN = 5;
+    if (iso.size() < TIME_START + TIME_LEN) {
+        return iso;
+    }
+    return iso.substr(0, DATE_LEN) + " " + iso.substr(TIME_START, TIME_LEN);
+}
+
 // Text cut or padded to exactly `width` characters, so table columns line up.
 string cell(const string& text, size_t width) {
     return padRight(truncate(text, width), width);
@@ -87,9 +99,7 @@ void printParcelTable(const ParcelList& list, int startIndex, int pageSize) {
     for (int i = first; i < last; ++i) {
         const Parcel* p = list.at(i);
         const string type = shortTypeName(p->type);
-        // "2026-11-06T09:15:00Z" is shown as "2026-11-06 09:15" (the seconds are rarely useful on screen)
-        const string& full = p->arrivalDateTime;
-        const string arrival = full.size() >= 16 ? full.substr(0, 10) + " " + full.substr(11, 5) : full;
+        const string arrival = shortArrival(p->arrivalDateTime);
         const string row[] = {to_string(i + 1), p->parcelId, p->recipientId, p->recipientName,
                               p->deliveryCompany, type, arrival, toDisplay(p->status)};
         cout << tableRow(row, widths, 8) << "\n";
@@ -153,8 +163,7 @@ void printPendingList(const ParcelList& pending) {
          << tableRow(header, widths, 7) << "\n" << rule(widths, 7) << "\n";
     for (int i = 0; i < pending.count; ++i) {
         const Parcel* p = pending.at(i);
-        const string& full = p->arrivalDateTime;
-        const string arrival = full.size() >= 16 ? full.substr(0, 10) + " " + full.substr(11, 5) : full;
+        const string arrival = shortArrival(p->arrivalDateTime);
         const string row[] = {to_string(i + 1), p->parcelId, p->recipientName, shortTypeName(p->type), arrival,
                               priorityLabel(priorityLevel(*p)), toDisplay(p->route)};
         cout << tableRow(row, widths, 7) << "\n";
