@@ -11,6 +11,7 @@
 #include "ParcelDisplay.hpp"
 #include "ParcelSort.hpp"
 #include "StringUtil.hpp"
+#include "Task1MenuData.hpp"
 #include "Validator.hpp"
 using namespace std;
 
@@ -244,7 +245,9 @@ void runMaintainMenu(ParcelService& service) {
         }
         if (service.totalParcels() == 0) {
             printInfo("No parcels have been registered yet.");   // R5: empty collection
-        } else if (choice == 1) {
+            continue;
+        }
+        if (choice == 1) {
             editFlow(service);
         } else if (choice == 2) {
             collectFlow(service);
@@ -257,6 +260,7 @@ void runMaintainMenu(ParcelService& service) {
         } else {
             removeFlow(service);
         }
+        autosave(service);   // every action above may have changed or removed a parcel
     }
 }
 

@@ -228,6 +228,19 @@ void printRecipientDetail(const RecipientRecord& record) {
          << "Email            : " << record.contactEmail << "\n";
 }
 
+void printLoadReport(const string& what, const LoadReport& report, int maxWarnings) {
+    printInfo(what + ": " + to_string(report.loaded) + " loaded, " + to_string(report.skipped) + " skipped (" +
+              to_string(report.rowsRead) + " rows read).");
+    const int shown = report.warningCount < maxWarnings ? report.warningCount : maxWarnings;
+    for (int i = 0; i < shown; ++i) {
+        cout << "  ! " << report.warnings[i] << "\n";
+    }
+    const int hidden = report.warningCount - shown + report.moreWarnings;
+    if (hidden > 0) {
+        cout << "  ... and " << hidden << " more warning(s).\n";
+    }
+}
+
 void printError(const string& message) {
     cout << "[ERROR] ";
     for (size_t i = 0; i < message.size(); ++i) {

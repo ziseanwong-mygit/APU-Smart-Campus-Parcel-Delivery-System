@@ -19,6 +19,7 @@
 #include "LinkedStack.hpp"
 #include "Parcel.hpp"
 #include "ParcelRegistry.hpp"
+#include "ParcelStorage.hpp"
 #include "PriorityQueue.hpp"
 #include "RecipientDirectory.hpp"
 #include "Result.hpp"
@@ -172,6 +173,26 @@ public:
     // Development aid: they use recipients REC001-REC006 of the supplied directory file.
     int loadBuiltInSamples();
 
+    // ---- persistence (ParcelPersistence.cpp). The file is the native CSV of ParcelStorage.hpp.
+
+    // Writes every parcel to `path` (temporary file, then replace). Fails with a message if the file cannot
+    // be written; the old file is then still intact.
+    OpResult saveToFile(const string& path) const;
+
+    // Loads parcels from the native CSV. replace = true first discards the current data (but only once the
+    // file has been opened, so an unreadable file changes nothing); false keeps it and skips rows whose
+    // Parcel ID already exists. Every accepted row must pass the same recipient rule as registration.
+    // Afterwards ALL structures are rebuilt from the registry: Received parcels -> intake queue in arrival
+    // order, Pending -> priority heap, final statuses -> archive stack (oldest first, so the newest ends on
+    // top), the last RECENT_BUFFER_CAPACITY arrivals -> recent buffer, and the Parcel ID counter moves past
+    // the highest loaded number. A missing file is success with 0 rows. A Pending parcel whose route makes no
+    // sense gets the suggested route (reported as a warning).
+    OpResult loadFromFile(const string& path, bool replace, LoadReport& report);
+
+    // Same, for the team workbook's Parcels sheet saved as CSV (see ParcelImporter.hpp). Fails if the file
+    // cannot be opened or has no usable header.
+    OpResult importWorkbook(const string& path, bool replace, LoadReport& report);
+
     // ---- recipient directory ----
     OpResult loadRecipients(const string& path, int& loaded, int& skipped);
     OpResult saveRecipients(const string& path) const;
@@ -209,6 +230,14 @@ private:
     // consistency scan (the parcel being edited must not clash with its own old values).
     OpResult checkRecipient(const string& recipientId, const string& name, const Parcel* skip = nullptr) const;
     void noteIdUsed(const string& id);
+
+    // ---- loading (ParcelPersistence.cpp)
+    struct LoadContext;   // what the loader callback needs: this service and "clear before the first row"
+    static bool acceptCallback(const Parcel& parcel, void* context, string& message);
+    bool acceptLoaded(const Parcel& parcel, string& message);   // duplicate / recipient checks, then registry
+    void clearAllParcels();                                     // registry, every structure, ID counter
+    OpResult rebuildStructures();                               // queues, heap, archive, recent buffer
+    OpResult finishLoad(const OpResult& readResult, const LoadReport& report, LoadContext& context);
 };
 
 }  // namespace task1

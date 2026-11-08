@@ -19,10 +19,12 @@
 #include "LinkedStack.hpp"
 #include "PriorityQueue.hpp"
 #include "Parcel.hpp"
+#include "ParcelImporter.hpp"
 #include "ParcelRegistry.hpp"
 #include "ParcelRules.hpp"
 #include "ParcelService.hpp"
 #include "ParcelSort.hpp"
+#include "ParcelStorage.hpp"
 #include "RecipientDirectory.hpp"
 #include "Sorting.hpp"
 #include "StatusRules.hpp"
@@ -2180,6 +2182,465 @@ void testUpdateAndRemove() {
     testRecordsAndReports();
 }
 
+// ---------------------------------------------------------------- Persistence
+const char* const FIXTURE_DIR = "tests/inputs/data/";
+const char* const TEMP_PARCELS_A = "tests/outputs/selftest_parcels_a.csv";
+const char* const TEMP_PARCELS_B = "tests/outputs/selftest_parcels_b.csv";
+const char* const TEMP_IMPORT = "tests/outputs/selftest_import.csv";
+
+bool writeText(const string& path, const string& text) {
+    ofstream out(path.c_str(), ios::binary);
+    out << text;
+    out.flush();
+    return static_cast<bool>(out);
+}
+
+string readText(const string& path) {
+    ifstream in(path.c_str(), ios::binary);
+    string text;
+    string line;
+    while (getline(in, line)) {
+        text += line + "\n";
+    }
+    return text;
+}
+
+string fixture(const char* name) {
+    return string(FIXTURE_DIR) + name;
+}
+
+// Loads the real recipient directory (read only), as the program does at start-up.
+void loadDirectory(ParcelService& service) {
+    int loaded = 0;
+    int skipped = 0;
+    service.loadRecipients(RECIPIENT_FILE_PATH, loaded, skipped);
+}
+
+bool sameParcel(const Parcel& a, const Parcel& b) {
+    return a.parcelId == b.parcelId && a.recipientId == b.recipientId && a.recipientName == b.recipientName &&
+           a.deliveryCompany == b.deliveryCompany && a.type == b.type && a.arrivalDateTime == b.arrivalDateTime &&
+           a.status == b.status && a.route == b.route && a.lastUpdated == b.lastUpdated && a.remarks == b.remarks;
+}
+
+// Every parcel of `a` exists in `b` with all 10 fields equal, and both hold the same number.
+bool sameParcels(const ParcelService& a, const ParcelService& b) {
+    if (a.totalParcels() != b.totalParcels()) {
+        return false;
+    }
+    const ParcelList all = a.listAll();
+    for (int i = 0; i < all.count; ++i) {
+        const Parcel* other = b.findById(all.at(i)->parcelId);
+        if (other == nullptr || !sameParcel(*all.at(i), *other)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Archive entries of the service as "ID:status:timestamp;" most recent first.
+string archiveText(ParcelService& service) {
+    ArchiveEntry* entries = nullptr;
+    const int count = service.getArchiveEntries(entries);
+    string text;
+    for (int i = 0; i < count; ++i) {
+        text += entries[i].parcelId + ":" + toToken(entries[i].finalStatus) + ":" + entries[i].timestamp + ";";
+    }
+    delete[] entries;
+    return text;
+}
+
+struct CallCounter {
+    int calls = 0;
+};
+
+bool countingCallback(const Parcel&, void* context, string&) {
+    ++static_cast<CallCounter*>(context)->calls;
+    return true;
+}
+
+bool warningStartsWith(const LoadReport& report, int index, const char* text) {
+    return index < report.warningCount && report.warnings[index].find(text) == 0;
+}
+
+bool warningHas(const LoadReport& report, int index, const char* text) {
+    return index < report.warningCount && report.warnings[index].find(text) != string::npos;
+}
+
+// Sorts the intake queue one parcel at a time and checks the parcels come out in arrival order (FIFO).
+bool intakeIsInArrivalOrder(ParcelService& service) {
+    string previous;
+    const Parcel* front = nullptr;
+    int seen = 0;
+    while (service.peekNextIncoming(front).ok) {
+        if (!previous.empty() && compareIso(front->arrivalDateTime, previous) < 0) {
+            return false;
+        }
+        previous = front->arrivalDateTime;
+        ++seen;
+        if (!service.sortNextIncoming(Route::None, "").ok) {
+            return false;
+        }
+    }
+    return seen > 1;
+}
+
+void testStorageFiles() {
+    CallCounter counter;
+    LoadReport report;
+    // a missing file is "no data yet"
+    OpResult result = loadParcels("tests/outputs/does_not_exist.csv", countingCallback, &counter, report);
+    T1_CHECK(result.ok && !report.fileFound && report.rowsRead == 0 && counter.calls == 0 && !result.message.empty());
+    // a header-only file has no rows
+    result = loadParcels(fixture("empty.csv"), countingCallback, &counter, report);
+    T1_CHECK(result.ok && report.fileFound && report.rowsRead == 0 && counter.calls == 0);
+    // a file that is not CSV at all: every non-blank line is a bad row, nothing crashes
+    result = loadParcels(fixture("garbage.txt"), countingCallback, &counter, report);
+    T1_CHECK(result.ok && report.rowsRead == 3 && report.skipped == 3 && report.loaded == 0 && counter.calls == 0);
+    T1_CHECK(warningStartsWith(report, 0, "line 1: expected 10 columns but found 1"));
+    T1_CHECK(warningStartsWith(report, 2, "line 3: expected 10 columns but found 2"));
+    // saving into a folder that does not exist fails cleanly
+    const ParcelList none(0);
+    T1_CHECK(!saveParcels("tests/outputs/no_such_folder/x.csv", none).ok);
+    // a commas/quotes record that bypassed the validators is cleaned on the way out
+    Parcel odd = makeSortParcel("P1001", "Tan Ah Kow", "DHL", "2025-01-01T10:00:00Z", ParcelStatus::Received);
+    odd.remarks = "a,b\"c";
+    ParcelList oneList(1);
+    oneList.items[0] = &odd;
+    T1_CHECK(saveParcels(TEMP_PARCELS_A, oneList).ok);
+    const string text = readText(TEMP_PARCELS_A);
+    int commasInDataLine = 0;
+    const size_t dataStart = text.find('\n') + 1;
+    for (size_t i = dataStart; i < text.size(); ++i) {
+        commasInDataLine += (text[i] == ',') ? 1 : 0;
+    }
+    T1_CHECK(commasInDataLine == 9 && text.find("a;b'c") != string::npos);
+    // no temporary file is left behind after a successful save
+    ifstream leftover((string(TEMP_PARCELS_A) + ".tmp").c_str());
+    T1_CHECK(!leftover);
+}
+
+void testQuotedSplit() {
+    string f[4];
+    T1_CHECK(splitCsvLineQuoted("a,b,c", f, 4) == 3 && f[0] == "a" && f[2] == "c");
+    T1_CHECK(splitCsvLineQuoted("a,\"b,c\",d", f, 4) == 3 && f[1] == "b,c" && f[2] == "d");
+    T1_CHECK(splitCsvLineQuoted("\"say \"\"hi\"\"\",x", f, 4) == 2 && f[0] == "say \"hi\"" && f[1] == "x");
+    T1_CHECK(splitCsvLineQuoted("", f, 4) == 1 && f[0].empty());
+    T1_CHECK(splitCsvLineQuoted(",,", f, 4) == 3 && f[0].empty() && f[2].empty());
+    T1_CHECK(splitCsvLineQuoted("a,b,c,d,e", f, 2) == 5);   // the true count, even beyond maxFields
+}
+
+void testLoadSampleFile() {
+    ParcelService service;
+    loadDirectory(service);
+    LoadReport report;
+    const OpResult result = service.loadFromFile(SAMPLE_FILE_PATH, true, report);
+    T1_CHECK(result.ok && report.fileFound);
+    T1_CHECK(report.rowsRead == 60 && report.loaded == 60 && report.skipped == 0 && report.warningCount == 0);
+    T1_CHECK(service.totalParcels() == 60 && service.intakeCount() == 8 && service.pendingCount() == 15);
+    T1_CHECK(service.archiveCount() == 17);   // 3 cancelled + 8 collected + 3 missing + 3 returned
+    T1_CHECK(service.filterByStatus(ParcelStatus::OnHold).count == 4);
+    checkInvariantsOf(service);
+    // the pending list comes out in priority order
+    const ParcelList pending = service.listPending();
+    T1_CHECK(pending.count == 15 && isOrdered(pending, higherPriority, true));
+    // the archive is newest first
+    ArchiveEntry* entries = nullptr;
+    const int count = service.getArchiveEntries(entries);
+    bool newestFirst = count == 17;
+    for (int i = 0; newestFirst && i + 1 < count; ++i) {
+        newestFirst = compareIso(entries[i].timestamp, entries[i + 1].timestamp) >= 0;
+    }
+    T1_CHECK(newestFirst);
+    delete[] entries;
+    // the recent buffer holds the last 10 arrivals, oldest first
+    const ParcelList recent = service.recentRegistrations();
+    const ParcelList all = service.listAll();
+    string latest;
+    for (int i = 0; i < all.count; ++i) {
+        latest = (latest.empty() || compareIso(all.at(i)->arrivalDateTime, latest) > 0) ? all.at(i)->arrivalDateTime : latest;
+    }
+    T1_CHECK(recent.count == RECENT_BUFFER_CAPACITY && isOrdered(recent, lessByArrival, true));
+    T1_CHECK(recent.count > 0 && recent.at(recent.count - 1)->arrivalDateTime == latest);
+    // the ID counter continues after the highest loaded number (P1060)
+    const Parcel* created = nullptr;
+    T1_CHECK(service.registerParcel(makeInput("REC001", "Alicia Tan"), created).ok);
+    T1_CHECK(created != nullptr && created->parcelId == "P1061");
+    // loading the same file again in merge mode skips every duplicate and changes nothing
+    ParcelService again;
+    loadDirectory(again);
+    LoadReport first;
+    LoadReport second;
+    again.loadFromFile(SAMPLE_FILE_PATH, true, first);
+    T1_CHECK(again.loadFromFile(SAMPLE_FILE_PATH, false, second).ok);
+    T1_CHECK(second.loaded == 0 && second.skipped == 60 && again.totalParcels() == 60);
+    T1_CHECK(warningHas(second, 0, "already registered"));
+    checkInvariantsOf(again);
+    // the intake queue was rebuilt in arrival order
+    ParcelService fifo;
+    loadDirectory(fifo);
+    fifo.loadFromFile(SAMPLE_FILE_PATH, true, first);
+    T1_CHECK(intakeIsInArrivalOrder(fifo));
+    // replace mode loads everything again
+    T1_CHECK(again.loadFromFile(SAMPLE_FILE_PATH, true, second).ok && second.loaded == 60 && again.totalParcels() == 60);
+}
+
+void testRoundTrip() {
+    ParcelService original;
+    loadDirectory(original);
+    LoadReport report;
+    original.loadFromFile(SAMPLE_FILE_PATH, true, report);
+    T1_CHECK(original.saveToFile(TEMP_PARCELS_A).ok);
+
+    ParcelService copy;
+    loadDirectory(copy);
+    T1_CHECK(copy.loadFromFile(TEMP_PARCELS_A, true, report).ok && report.loaded == 60 && report.skipped == 0);
+    T1_CHECK(sameParcels(original, copy));
+    T1_CHECK(copy.intakeCount() == original.intakeCount() && copy.pendingCount() == original.pendingCount());
+    T1_CHECK(copy.archiveCount() == original.archiveCount() && archiveText(copy) == archiveText(original));
+    T1_CHECK(idsOf(copy.listPending()) == idsOf(original.listPending()));
+    T1_CHECK(idsOf(copy.recentRegistrations()) == idsOf(original.recentRegistrations()));
+    checkInvariantsOf(copy);
+
+    // save -> load -> save again gives the same file (and reloading twice is harmless)
+    T1_CHECK(copy.saveToFile(TEMP_PARCELS_B).ok);
+    T1_CHECK(readText(TEMP_PARCELS_A) == readText(TEMP_PARCELS_B) && !readText(TEMP_PARCELS_A).empty());
+    T1_CHECK(copy.loadFromFile(TEMP_PARCELS_B, true, report).ok && report.loaded == 60 && sameParcels(original, copy));
+    checkInvariantsOf(copy);
+}
+
+// Parcels brought to every kind of state through the public operations, saved, loaded into a new service.
+void testRoundTripOfLiveData() {
+    ParcelService live;
+    makeParcelIn(live, ParcelStatus::Collected);
+    makeParcelIn(live, ParcelStatus::Cancelled, ParcelType::Fragile);
+    makeParcelIn(live, ParcelStatus::Processing, ParcelType::Large);
+    makeParcelIn(live, ParcelStatus::OnHold);
+    makeParcelIn(live, ParcelStatus::Pending, ParcelType::Document);
+    makeParcelIn(live, ParcelStatus::Received);
+    T1_CHECK(live.totalParcels() == 6 && live.archiveCount() == 2);
+    T1_CHECK(live.saveToFile(TEMP_PARCELS_A).ok);
+
+    ParcelService restored;
+    LoadReport report;
+    T1_CHECK(restored.loadFromFile(TEMP_PARCELS_A, true, report).ok && report.loaded == 6 && report.skipped == 0);
+    T1_CHECK(sameParcels(live, restored));
+    T1_CHECK(restored.intakeCount() == 1 && restored.pendingCount() == 1 && restored.archiveCount() == 2);
+    T1_CHECK(archiveText(restored) == archiveText(live));
+    checkInvariantsOf(restored);
+    // the restored service is fully usable: sort, process and complete the restored parcels
+    int routed = 0;
+    int held = 0;
+    T1_CHECK(restored.sortAllIncoming(routed, held) == 1 && restored.pendingCount() == 2);
+    const Parcel* selected = nullptr;
+    T1_CHECK(restored.processNext(selected).ok && selected != nullptr);
+    checkInvariantsOf(restored);
+}
+
+void testLoadingBadRows() {
+    ParcelService service;
+    loadDirectory(service);
+    LoadReport report;
+    T1_CHECK(service.loadFromFile(fixture("bad_rows.csv"), true, report).ok);
+    T1_CHECK(report.rowsRead == 8 && report.loaded == 2 && report.skipped == 6 && report.warningCount == 6);
+    T1_CHECK(warningStartsWith(report, 0, "line 3: expected 10 columns"));
+    T1_CHECK(warningStartsWith(report, 1, "line 4: Invalid status"));
+    T1_CHECK(warningStartsWith(report, 2, "line 5: Parcel ID P2001 is already registered"));
+    T1_CHECK(warningStartsWith(report, 3, "line 6: "));
+    T1_CHECK(warningStartsWith(report, 4, "line 7: ") && warningHas(report, 4, "Wrong Name"));
+    T1_CHECK(warningStartsWith(report, 5, "line 9: "));   // the blank line 8 is ignored, not counted
+    T1_CHECK(service.totalParcels() == 2 && service.findById("P2001") != nullptr && service.findById("P2008") != nullptr);
+    checkInvariantsOf(service);
+
+    // a file that is missing changes nothing, even in replace mode
+    LoadReport missing;
+    T1_CHECK(service.loadFromFile("tests/outputs/does_not_exist.csv", true, missing).ok && !missing.fileFound);
+    T1_CHECK(service.totalParcels() == 2);
+    // a header-only file in replace mode means "start empty"
+    T1_CHECK(service.loadFromFile(fixture("empty.csv"), true, missing).ok && service.totalParcels() == 0);
+    T1_CHECK(service.intakeCount() == 0 && service.archiveCount() == 0);
+    checkInvariantsOf(service);
+    // garbage in replace mode: every row skipped, state empty, no crash
+    T1_CHECK(service.loadFromFile(fixture("garbage.txt"), true, missing).ok && service.totalParcels() == 0);
+    // the ID counter moves past the highest loaded number (P2008), not just past the sample range
+    ParcelService numbered;
+    loadDirectory(numbered);
+    numbered.loadFromFile(fixture("bad_rows.csv"), true, missing);
+    const Parcel* next = nullptr;
+    T1_CHECK(numbered.registerParcel(makeInput("REC001", "Alicia Tan"), next).ok);
+    T1_CHECK(next != nullptr && next->parcelId == "P2009");
+}
+
+void testRouteRepair() {
+    const string header =
+        "parcelId,recipientId,recipientName,deliveryCompany,parcelType,arrivalDateTime,status,route,lastUpdated,remarks\n";
+    T1_CHECK(writeText(TEMP_IMPORT,
+                       header +
+                       "P3001,REC004,Jason Lee,DHL eCommerce,LARGE,2026-11-06T10:30:00Z,PENDING,NONE,2026-11-06T10:30:00Z,\n"
+                       "P3002,REC001,Alicia Tan,Campus Express,STANDARD,2026-11-06T09:00:00Z,RECEIVED,COLLECTION,"
+                       "2026-11-06T09:00:00Z,\n"
+                       "P3003,REC002,Daniel Lim,Pos Laju,FRAGILE,2026-11-06T09:15:00Z,PENDING,SPECIAL_HANDLING,"
+                       "2026-11-06T09:15:00Z,\n"
+                       "P3004,REC005,Nur Izzah,Ninja Van,STANDARD,2099-01-01T00:00:00Z,RECEIVED,NONE,"
+                       "2099-01-01T00:00:00Z,\n"));
+    ParcelService service;
+    loadDirectory(service);
+    LoadReport report;
+    // P3004 is dated in the future: saved data is never refused for that (a wrong clock must not lose data)
+    T1_CHECK(service.loadFromFile(TEMP_IMPORT, true, report).ok && report.loaded == 4 && report.skipped == 0);
+    T1_CHECK(report.warningCount == 2 && warningStartsWith(report, 0, "line 2: ") && warningHas(report, 0, "set to"));
+    T1_CHECK(warningStartsWith(report, 1, "line 3: ") && warningHas(report, 1, "cleared"));
+    const Parcel* pending = service.findById("P3001");
+    const Parcel* received = service.findById("P3002");
+    const Parcel* fine = service.findById("P3003");
+    T1_CHECK(pending != nullptr && pending->route == Route::Delivery);        // Large parcels are suggested for delivery
+    T1_CHECK(received != nullptr && received->route == Route::None);
+    T1_CHECK(fine != nullptr && fine->route == Route::SpecialHandling);       // a sensible route is left alone
+    T1_CHECK(service.pendingCount() == 2 && service.intakeCount() == 2);
+    checkInvariantsOf(service);
+}
+
+void testImportExportFixture() {
+    ParcelService service;
+    loadDirectory(service);
+    LoadReport report;
+    const OpResult result = service.importWorkbook(fixture("workbook_parcels_export.csv"), false, report);
+    T1_CHECK(result.ok && report.rowsRead == 10 && report.loaded == 10 && report.skipped == 0 && report.warningCount == 0);
+    T1_CHECK(service.totalParcels() == 10 && service.intakeCount() == 1 && service.pendingCount() == 1);
+    T1_CHECK(service.archiveCount() == 4);   // collected, missing, returned, cancelled
+    struct Expect {
+        const char* id;
+        ParcelStatus status;
+        Route route;
+    };
+    const Expect expected[] = {
+        {"P1001", ParcelStatus::Received, Route::None},
+        {"P1002", ParcelStatus::Processing, Route::SpecialHandling},
+        {"P1003", ParcelStatus::ReadyForCollection, Route::Collection},
+        {"P1004", ParcelStatus::Pending, Route::Delivery},
+        {"P1005", ParcelStatus::OutForDelivery, Route::Delivery},
+        {"P1006", ParcelStatus::OnHold, Route::Hold},
+        {"P1007", ParcelStatus::Collected, Route::Collection},
+        {"P1008", ParcelStatus::Missing, Route::SpecialHandling},
+        {"P1009", ParcelStatus::Returned, Route::ReturnToSender},
+        {"P1010", ParcelStatus::Cancelled, Route::None},
+    };
+    for (int i = 0; i < 10; ++i) {
+        const Parcel* p = service.findById(expected[i].id);
+        T1_CHECK_MSG(p != nullptr && p->status == expected[i].status && p->route == expected[i].route, expected[i].id);
+        T1_CHECK(p != nullptr && p->lastUpdated == p->arrivalDateTime);   // derived: lastUpdated = arrival
+    }
+    const Parcel* first = service.findById("P1001");
+    T1_CHECK(first != nullptr && first->arrivalDateTime == "2026-11-06T09:00:00Z" && first->remarks == "Normal parcel");
+    T1_CHECK(first != nullptr && first->deliveryCompany == "Campus Express" && first->type == ParcelType::Standard);
+    const Parcel* missing = service.findById("P1008");
+    T1_CHECK(missing != nullptr && missing->remarks == "Reported missing; investigation required");
+    checkInvariantsOf(service);
+}
+
+void testImportProblemsFixture() {
+    ParcelService service;
+    loadDirectory(service);
+    LoadReport report;
+    T1_CHECK(service.importWorkbook(fixture("workbook_parcels_problems.csv"), false, report).ok);
+    T1_CHECK(report.rowsRead == 11 && report.loaded == 3 && report.skipped == 8 && report.warningCount == 8);
+    T1_CHECK(warningStartsWith(report, 0, "line 3: ") && warningHas(report, 0, "already registered"));
+    T1_CHECK(warningStartsWith(report, 1, "line 4: ") && warningHas(report, 1, "does not match"));
+    T1_CHECK(warningStartsWith(report, 2, "line 5: "));   // bad date
+    T1_CHECK(warningStartsWith(report, 3, "line 6: ") && warningHas(report, 3, "Unknown status 'Shipped'"));
+    T1_CHECK(warningStartsWith(report, 4, "line 7: "));   // bad Parcel ID
+    T1_CHECK(warningStartsWith(report, 5, "line 8: "));   // bad name
+    T1_CHECK(warningStartsWith(report, 6, "line 9: ") && warningHas(report, 6, "Unknown parcel type 'Hologram'"));
+    T1_CHECK(warningStartsWith(report, 7, "line 10: ") && warningHas(report, 7, "too few columns"));
+    const Parcel* quoted = service.findById("P1017");
+    T1_CHECK(quoted != nullptr && quoted->remarks == "quoted; comma in notes");   // quoted comma kept, as ';'
+    const Parcel* hold = service.findById("P1018");
+    T1_CHECK(hold != nullptr && hold->status == ParcelStatus::OnHold && hold->route == Route::Hold);
+    T1_CHECK(service.totalParcels() == 3 && service.findById("P1001") != nullptr);
+    checkInvariantsOf(service);
+
+    // merge keeps what is there; replace discards it
+    T1_CHECK(service.importWorkbook(fixture("workbook_parcels_export.csv"), false, report).ok);
+    T1_CHECK(report.loaded == 9 && report.skipped == 1 && service.totalParcels() == 12);   // P1001 already existed
+    T1_CHECK(service.importWorkbook(fixture("workbook_parcels_export.csv"), true, report).ok);
+    T1_CHECK(report.loaded == 10 && service.totalParcels() == 10 && service.findById("P1017") == nullptr);
+    checkInvariantsOf(service);
+}
+
+void testImportLayouts() {
+    const string header = "ParcelID,RecipientID,RecipientName,CompanyID,DeliveryCompany,ParcelType,CategoryID,"
+                          "ArrivalDateTime,ParcelStatus,HandlingNotes";
+    const string row = "P1001,REC001,Alicia Tan,COMP001,Campus Express,Standard Parcel,CAT001,2026-11-06 09:00,Received,ok";
+    LoadReport report;
+    // the plainest file: header and one row, LF line ends, no title rows, no BOM
+    {
+        ParcelService service;
+        loadDirectory(service);
+        T1_CHECK(writeText(TEMP_IMPORT, header + "\n" + row + "\n"));
+        T1_CHECK(service.importWorkbook(TEMP_IMPORT, false, report).ok && report.loaded == 1 && report.rowsRead == 1);
+    }
+    // an Excel export: BOM, CRLF, title rows, a padded blank row before and after the data
+    {
+        ParcelService service;
+        loadDirectory(service);
+        T1_CHECK(writeText(TEMP_IMPORT, "\xEF\xBB\xBF" "PARCELS,,,,\r\nSome instructions,,,,\r\n,,,,\r\n" + header +
+                                            "\r\n" + row + "\r\n,,,,,,,,,\r\n"));
+        T1_CHECK(service.importWorkbook(TEMP_IMPORT, false, report).ok);
+        T1_CHECK(report.loaded == 1 && report.skipped == 0 && report.rowsRead == 1);
+    }
+    // columns in another order, optional columns absent
+    {
+        ParcelService service;
+        loadDirectory(service);
+        T1_CHECK(writeText(TEMP_IMPORT,
+                           "ParcelStatus,ParcelID,RecipientID,RecipientName,DeliveryCompany,ArrivalDateTime,ParcelType\n"
+                           "Pending,P1002,REC002,Daniel Lim,Pos Laju,2026-11-06 09:15:30,Fragile Parcel\n"));
+        T1_CHECK(service.importWorkbook(TEMP_IMPORT, false, report).ok && report.loaded == 1);
+        const Parcel* p = service.findById("P1002");
+        T1_CHECK(p != nullptr && p->status == ParcelStatus::Pending && p->type == ParcelType::Fragile);
+        T1_CHECK(p != nullptr && p->arrivalDateTime == "2026-11-06T09:15:30Z" && p->route == Route::SpecialHandling);
+        T1_CHECK(service.pendingCount() == 1);
+        checkInvariantsOf(service);
+    }
+    // failures: nothing is imported and an existing state is untouched, even in replace mode
+    {
+        ParcelService service;
+        loadDirectory(service);
+        service.loadFromFile(SAMPLE_FILE_PATH, true, report);
+        T1_CHECK(service.totalParcels() == 60);
+        T1_CHECK(writeText(TEMP_IMPORT, "ParcelID,RecipientID,RecipientName,DeliveryCompany,ParcelType,ParcelStatus\n"));
+        OpResult result = service.importWorkbook(TEMP_IMPORT, true, report);
+        T1_CHECK(!result.ok && result.message.find("ArrivalDateTime") != string::npos);   // names the missing column
+        result = service.importWorkbook(fixture("garbage.txt"), true, report);
+        T1_CHECK(!result.ok && result.message.find("header") != string::npos);
+        result = service.importWorkbook("tests/outputs/does_not_exist.csv", true, report);
+        T1_CHECK(!result.ok);
+        T1_CHECK(service.totalParcels() == 60);
+        checkInvariantsOf(service);
+    }
+}
+
+void testRecipientsFile() {
+    RecipientDirectory directory;
+    int loaded = 0;
+    int skipped = 0;
+    T1_CHECK(directory.loadFromCsv(RECIPIENT_FILE_PATH, loaded, skipped).ok && loaded == 10 && skipped == 0);
+    T1_CHECK(directory.find("REC010") != nullptr && directory.find("REC011") == nullptr);
+}
+
+void testPersistence() {
+    testStorageFiles();
+    testQuotedSplit();
+    testRecipientsFile();
+    testLoadSampleFile();
+    testRoundTrip();
+    testRoundTripOfLiveData();
+    testLoadingBadRows();
+    testRouteRepair();
+    testImportExportFixture();
+    testImportProblemsFixture();
+    testImportLayouts();
+}
+
 }  // namespace
 
 int runSelfTests() {
@@ -2216,6 +2677,8 @@ int runSelfTests() {
     testSortAndProcess();
     beginSuite("Update & remove");
     testUpdateAndRemove();
+    beginSuite("Persistence");
+    testPersistence();
 
     cout << g_checks << " checks, " << g_failures << " failures\n";
 

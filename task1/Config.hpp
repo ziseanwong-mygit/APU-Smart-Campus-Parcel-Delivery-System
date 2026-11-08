@@ -48,6 +48,7 @@ constexpr int PAGE_SIZE = 15;                   // rows per page in long listing
 constexpr const char* DATA_FILE_PATH = "data/task1_parcels.csv";
 constexpr const char* SAMPLE_FILE_PATH = "data/task1_sample_parcels.csv";
 constexpr const char* RECIPIENT_FILE_PATH = "data/task1_recipients.csv";
+constexpr const char* WORKBOOK_IMPORT_DEFAULT_PATH = "data/workbook_Parcels.csv";   // suggested in menu 6.6
 
 // ---- Generated Parcel IDs --------------------------------------------------------
 constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;   // the first auto-generated ID is P1001

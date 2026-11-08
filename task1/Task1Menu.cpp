@@ -10,6 +10,7 @@
 #include "ParcelSort.hpp"
 #include "StringUtil.hpp"
 #include "Task1Menu.hpp"
+#include "Task1MenuData.hpp"
 #include "Task1MenuMaintain.hpp"
 #include "Task1MenuProcess.hpp"
 #include "Validator.hpp"
@@ -90,6 +91,7 @@ bool registerOneParcel(ParcelService& service) {
         return true;
     }
     printRegistrationRecord(*created);
+    autosave(service);
     return true;
 }
 
@@ -293,82 +295,6 @@ void runLocateMenu(ParcelService& service) {
     }
 }
 
-// ---------------------------------------------------------------- data & tools (menu 6)
-
-// Adds a recipient to the directory and saves the directory file. Blank is allowed for the three
-// extra columns, which Task 1 does not use for any rule.
-void addRecipientFlow(ParcelService& service) {
-    RecipientRecord record;
-    if (!readValidated("Recipient ID (x = cancel): ", validateRecipientId, record.recipientId, true) ||
-        !readValidated("Recipient name (x = cancel): ", validateRecipientName, record.recipientName, true) ||
-        !readLine("Student/staff ID (may be blank): ", record.studentOrStaffId) ||
-        !readLine("Recipient type, e.g. Student or Staff (may be blank): ", record.recipientType) ||
-        !readLine("Contact email (may be blank): ", record.contactEmail)) {
-        printInfo("Cancelled. Nothing was added.");
-        return;
-    }
-    OpResult result = service.addRecipient(record);
-    if (result.ok) {
-        result = service.saveRecipients(RECIPIENT_FILE_PATH);   // keep the file in step with the list
-    }
-    if (result.ok) {
-        printInfo("Recipient added and saved.");
-    } else {
-        printError(result.message);
-    }
-}
-
-void findRecipientFlow(const ParcelService& service) {
-    string id;
-    if (!readValidated("Recipient ID (x = cancel): ", validateRecipientId, id, true)) {
-        return;
-    }
-    const RecipientRecord* record = service.findRecipient(normalizeRecipientId(id));
-    if (record == nullptr) {
-        printInfo("No recipient found with ID " + normalizeRecipientId(id) + ".");
-    } else {
-        printRecipientDetail(*record);
-    }
-}
-
-void runRecipientMenu(ParcelService& service) {
-    while (true) {
-        printHeader("RECIPIENT DIRECTORY");
-        cout << "1. List all recipients\n2. Find a recipient by ID\n3. Add a recipient\n0. Back\n";
-        int choice = 0;
-        if (!readMenuChoice("Choice: ", 0, 3, choice) || choice == 0) {
-            return;
-        }
-        if (choice == 1) {
-            printRecipientTable(service.recipientDirectory());
-        } else if (choice == 2) {
-            findRecipientFlow(service);
-        } else {
-            addRecipientFlow(service);
-        }
-    }
-}
-
-void runDataMenu(ParcelService& service) {
-    while (true) {
-        printHeader("DATA & TOOLS");
-        cout << "1. Save now\n2. Reload from file\n3. Load sample data (built-in, for development)\n"
-             << "4. Run self-tests\n5. Quick demo\n6. Import workbook CSV\n7. Recipient directory\n0. Back\n";
-        int choice = 0;
-        if (!readMenuChoice("Choice: ", 0, 7, choice) || choice == 0) {
-            return;
-        }
-        if (choice == 3) {
-            const int registered = service.loadBuiltInSamples();
-            printInfo("Registered " + to_string(registered) + " built-in sample parcels.");
-        } else if (choice == 7) {
-            runRecipientMenu(service);
-        } else {
-            printInfo("Not implemented yet.");
-        }
-    }
-}
-
 // ---------------------------------------------------------------- main menu
 
 void printMainMenu() {
@@ -382,35 +308,21 @@ void printMainMenu() {
          << "0. Exit\n";
 }
 
-// Loads the recipient directory at startup and says what happened.
-void loadRecipientDirectory(ParcelService& service) {
-    int loaded = 0;
-    int skipped = 0;
-    const OpResult result = service.loadRecipients(RECIPIENT_FILE_PATH, loaded, skipped);
-    if (!result.ok) {
-        printError(result.message);
-    } else if (!service.hasRecipientDirectory()) {
-        printInfo(string("No recipient directory found (") + RECIPIENT_FILE_PATH +
-                  "): recipients will only be checked for consistency.");
-    } else {
-        printInfo("Recipient directory loaded: " + to_string(loaded) + " recipients" +
-                  (skipped > 0 ? ", " + to_string(skipped) + " rows skipped" : "") + ".");
-    }
-}
-
 }  // namespace
 
 void runMainMenu() {
     ParcelService service;
-    loadRecipientDirectory(service);
+    loadStartupData(service);
     while (true) {
         printMainMenu();
         int choice = 0;
         if (!readMenuChoice("Choice: ", 0, 6, choice)) {
             cout << "\n(end of input) Exiting.\n";
+            autosave(service);
             return;
         }
         if (choice == 0) {
+            autosave(service);
             cout << "Goodbye.\n";
             return;
         }

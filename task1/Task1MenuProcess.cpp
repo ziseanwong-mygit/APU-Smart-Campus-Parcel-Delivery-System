@@ -11,6 +11,7 @@
 #include "ParcelDisplay.hpp"
 #include "ParcelRules.hpp"
 #include "StringUtil.hpp"
+#include "Task1MenuData.hpp"
 #include "Validator.hpp"
 using namespace std;
 
@@ -153,12 +154,14 @@ void runProcessMenu(ParcelService& service) {
         if (!readMenuChoice("Choice: ", 0, 6, choice) || choice == 0) {
             return;
         }
+        if (choice == 3) {
+            listPendingFlow(service);   // only reads: nothing to save
+            continue;
+        }
         if (choice == 1) {
             sortNextFlow(service);
         } else if (choice == 2) {
             sortAllFlow(service);
-        } else if (choice == 3) {
-            listPendingFlow(service);
         } else if (choice == 4) {
             processNextFlow(service);
         } else if (choice == 5) {
@@ -166,6 +169,7 @@ void runProcessMenu(ParcelService& service) {
         } else {
             holdReleaseFlow(service);
         }
+        autosave(service);   // every other action may have changed a parcel
     }
 }
 

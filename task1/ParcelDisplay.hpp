@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Parcel.hpp"
+#include "ParcelStorage.hpp"
 #include "RecipientDirectory.hpp"
 using namespace std;
 
@@ -52,6 +53,10 @@ void printRecentRegistrations(const ParcelList& recent);
 // Table of every recipient in the directory, and a detail view of one record.
 void printRecipientTable(const RecipientDirectory& directory);
 void printRecipientDetail(const RecipientRecord& record);
+
+// "<what>: N loaded, M skipped (R rows read)" followed by up to maxWarnings warnings of the report
+// ("and K more" if there are others). Used after loading, importing and at start-up.
+void printLoadReport(const string& what, const LoadReport& report, int maxWarnings);
 
 // One-line messages. printError puts "[ERROR] " in front of every line of a multi-line message.
 void printError(const string& message);
