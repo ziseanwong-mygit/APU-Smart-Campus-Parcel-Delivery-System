@@ -11,7 +11,7 @@
 
 namespace task3 {
 
-constexpr int MAX_RESOURCES = 10;   // capacity of the circular array
+constexpr int MAX_RESOURCES = 20;   // capacity of the circular array (team dataset has 10, room for 10 more)
 
 class ResourceCircularQueue {
 public:
