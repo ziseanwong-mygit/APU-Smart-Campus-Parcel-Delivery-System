@@ -19,6 +19,13 @@ namespace task1 {
 
 namespace {
 
+// The data file in use: DATA_FILE_PATH unless main() was given --data <path>. A function-local static, so there
+// is no global variable to initialise before main.
+string& currentDataPath() {
+    static string path = DATA_FILE_PATH;
+    return path;
+}
+
 constexpr int MAX_WARNINGS_SHOWN = 5;   // warnings printed after a load (the report keeps up to 20)
 
 // ---------------------------------------------------------------- recipient directory (menu 6.7)
@@ -80,9 +87,9 @@ void runRecipientMenu(ParcelService& service) {
 // ---------------------------------------------------------------- save, reload, sample data, import
 
 void saveNowFlow(const ParcelService& service) {
-    const OpResult result = service.saveToFile(DATA_FILE_PATH);
+    const OpResult result = service.saveToFile(dataFilePath());
     if (result.ok) {
-        printOk("Saved " + to_string(service.totalParcels()) + " parcels to " + DATA_FILE_PATH + ".");
+        printOk("Saved " + to_string(service.totalParcels()) + " parcels to " + dataFilePath() + ".");
     } else {
         printError(result.message);
     }
@@ -91,12 +98,12 @@ void saveNowFlow(const ParcelService& service) {
 void reloadFlow(ParcelService& service) {
     printInfo("Every change is saved automatically, so there are no unsaved changes to lose.");
     bool yes = false;
-    if (!confirm(string("Re-read ") + DATA_FILE_PATH + " now (this replaces what is in memory)?", yes) || !yes) {
+    if (!confirm("Re-read " + dataFilePath() + " now (this replaces what is in memory)?", yes) || !yes) {
         printInfo("Nothing was reloaded.");
         return;
     }
     LoadReport report;
-    const OpResult result = service.loadFromFile(DATA_FILE_PATH, true, report);
+    const OpResult result = service.loadFromFile(dataFilePath(), true, report);
     if (!result.ok) {
         printError(result.message);
     } else if (!report.fileFound) {
@@ -188,8 +195,16 @@ bool copyFile(const string& from, const string& to) {
 
 }  // namespace
 
+const string& dataFilePath() {
+    return currentDataPath();
+}
+
+void setDataFilePath(const string& path) {
+    currentDataPath() = path;
+}
+
 void autosave(const ParcelService& service) {
-    const OpResult result = service.saveToFile(DATA_FILE_PATH);
+    const OpResult result = service.saveToFile(dataFilePath());
     if (!result.ok) {
         printError("Autosave failed - the latest changes exist only in memory.\n" + result.message);
     }
@@ -209,17 +224,17 @@ void loadStartupData(ParcelService& service) {
                   (skipped > 0 ? ", " + to_string(skipped) + " rows skipped" : "") + ".");
     }
     LoadReport report;
-    const OpResult parcels = service.loadFromFile(DATA_FILE_PATH, true, report);
+    const OpResult parcels = service.loadFromFile(dataFilePath(), true, report);
     if (!parcels.ok) {
         printError(parcels.message);
     } else if (!report.fileFound) {
         printInfo(parcels.message);
     } else if (report.skipped == 0) {
-        printInfo("Loaded " + to_string(report.loaded) + " parcels from " + DATA_FILE_PATH + ".");
+        printInfo("Loaded " + to_string(report.loaded) + " parcels from " + dataFilePath() + ".");
     } else {
-        printLoadReport(string("Loaded parcels from ") + DATA_FILE_PATH, report, MAX_WARNINGS_SHOWN);
-        const string backup = string(DATA_FILE_PATH) + ".bad";
-        printInfo(copyFile(DATA_FILE_PATH, backup)
+        printLoadReport("Loaded parcels from " + dataFilePath(), report, MAX_WARNINGS_SHOWN);
+        const string backup = dataFilePath() + ".bad";
+        printInfo(copyFile(dataFilePath(), backup)
                       ? "The skipped rows are kept: the original file was copied to " + backup + "."
                       : "Could not keep a copy of the original file; the skipped rows will be lost at the next save.");
     }

@@ -15,7 +15,8 @@ void beginSuite(const char* name);
 // Runs every registered suite and prints a summary. Returns: 0 if all checks pass, 1 otherwise.
 // reportLeaks = true (the --selftest run) also prints the MSVC debug-heap leak report at the end; the menu
 // passes false because the running program legitimately still holds its own data.
-int runSelfTests(bool reportLeaks = true);
+// stress = true (--selftest --stress) adds the "Stress" suite: 5,000 parcels, timing, and a 20,000-step fuzz run.
+int runSelfTests(bool reportLeaks = true, bool stress = false);
 
 }  // namespace task1
 #define T1_CHECK_MSG(cond, msg) ::task1::recordCheck(static_cast<bool>(cond), #cond, __FILE__, __LINE__, (msg))

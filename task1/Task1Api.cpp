@@ -9,6 +9,7 @@
 #include "Sorting.hpp"
 #include "Task1ApiInternal.hpp"
 #include "Task1Menu.hpp"
+#include "Task1MenuData.hpp"
 #include "Validator.hpp"
 using namespace std;
 
@@ -28,7 +29,7 @@ ParcelService& service() {
         int skipped = 0;
         LoadReport report;
         instance.loadRecipients(RECIPIENT_FILE_PATH, recipients, skipped);
-        instance.loadFromFile(DATA_FILE_PATH, true, report);   // a missing file simply means no parcels yet
+        instance.loadFromFile(dataFilePath(), true, report);   // a missing file simply means no parcels yet
     }
     return instance;
 }

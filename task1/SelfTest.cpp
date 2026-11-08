@@ -4,6 +4,7 @@
 #include "SelfTest.hpp"
 
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -3026,9 +3027,222 @@ void testApi() {
     testStructureStats();
 }
 
+// ---------------------------------------------------------------- Stress and fuzz (only with --selftest --stress)
+// A small linear congruential generator (64-bit) with a fixed seed, so every run does exactly the same "random" things.
+class StressRandom {
+public:
+    explicit StressRandom(unsigned long long seed) : m_state(seed) {}
+    unsigned next() {
+        m_state = m_state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return static_cast<unsigned>(m_state >> 33);
+    }
+    int below(int n) { return static_cast<int>(next() % static_cast<unsigned>(n)); }
+
+private:
+    unsigned long long m_state;
+};
+
+double msSince(clock_t start) {
+    return 1000.0 * static_cast<double>(clock() - start) / static_cast<double>(CLOCKS_PER_SEC);
+}
+
+string twoDigits(int n) {
+    return (n < 10 ? "0" : "") + to_string(n);
+}
+
+// A believable arrival time in January 2025 (always in the past, always valid).
+string randomArrival(StressRandom& rng) {
+    return "2025-01-" + twoDigits(1 + rng.below(28)) + " " + twoDigits(rng.below(24)) + ":" + twoDigits(rng.below(60));
+}
+
+void printTiming(const char* what, int count, double ms) {
+    cout << "STRESS " << what << ": " << count << " in " << ms << " ms\n";
+}
+
+void testStressBulk() {
+    ParcelService service;
+    loadDirectory(service);
+    LoadReport report;
+    service.loadFromFile(SAMPLE_FILE_PATH, true, report);
+    T1_CHECK(report.loaded == 60);
+    string ids[10];
+    string names[10];
+    int recipients = 0;
+    service.recipientDirectory().forEach([&](const RecipientRecord& r) {
+        if (recipients < 10) {
+            ids[recipients] = r.recipientId;
+            names[recipients] = r.recipientName;
+            ++recipients;
+        }
+    });
+    T1_CHECK(recipients == 10);
+
+    // 5,000 registrations on top of the 60 sample parcels (team-style IDs P1061 ...)
+    const int BULK = 5000;
+    StressRandom rng(12345);
+    int registered = 0;
+    clock_t start = clock();
+    for (int i = 0; i < BULK; ++i) {
+        const int r = rng.below(recipients);
+        NewParcelInput in = makeInput(ids[r], names[r]);
+        in.deliveryCompany = KNOWN_COMPANIES[rng.below(KNOWN_COMPANY_COUNT)];
+        in.type = static_cast<ParcelType>(rng.below(PARCEL_TYPE_COUNT));
+        in.arrivalDateTime = randomArrival(rng);
+        const Parcel* created = nullptr;
+        registered += service.registerParcel(in, created).ok ? 1 : 0;
+    }
+    printTiming("registrations", BULK, msSince(start));
+    T1_CHECK(registered == BULK && service.totalParcels() == 60 + BULK);
+    const StructureStats stats = service.structureStats();
+    cout << "STRESS hash table: " << stats.registrySize << " parcels, " << stats.buckets << " buckets, load factor "
+         << stats.loadFactor << ", longest chain " << stats.longestChain << ", buckets in use " << stats.usedBuckets << "\n";
+    T1_CHECK(stats.loadFactor <= HASH_MAX_LOAD);
+    checkInvariantsOf(service);   // start
+
+    // 5,000 lookups by ID: hash table vs a linear scan of a snapshot (a measured demonstration for the Q&A)
+    int found = 0;
+    start = clock();
+    for (int i = 0; i < BULK; ++i) {
+        found += service.findById(formatParcelId(FIRST_GENERATED_PARCEL_NUMBER + i)) != nullptr ? 1 : 0;
+    }
+    const double hashMs = msSince(start);
+    printTiming("hash lookups", BULK, hashMs);
+    T1_CHECK(found == BULK);
+    const ParcelList snapshot = service.listAll();
+    int scanned = 0;
+    start = clock();
+    for (int i = 0; i < BULK; ++i) {
+        const string wanted = formatParcelId(FIRST_GENERATED_PARCEL_NUMBER + i);
+        for (int k = 0; k < snapshot.count; ++k) {
+            if (snapshot.at(k)->parcelId == wanted) {
+                ++scanned;
+                break;
+            }
+        }
+    }
+    printTiming("linear-scan lookups", BULK, msSince(start));
+    T1_CHECK(scanned == BULK);
+
+    // sort everything that arrived, then take the parcels out in priority order
+    ParcelList toSort = service.listAll();
+    start = clock();
+    sortParcels(toSort, SortKey::Arrival, true);
+    printTiming("merge sort of parcels", toSort.count, msSince(start));
+    T1_CHECK(isOrdered(toSort, lessByArrival, true));
+    int routed = 0;
+    int held = 0;
+    const int received = service.intakeCount();
+    T1_CHECK(service.sortAllIncoming(routed, held) == received && service.intakeCount() == 0);
+    T1_CHECK(service.pendingCount() == 15 + received);   // the sample already had 15 pending parcels
+    checkInvariantsOf(service);   // middle
+    const int pending = service.pendingCount();
+    const Parcel* previous = nullptr;
+    int outOfOrder = 0;
+    int taken = 0;
+    start = clock();
+    for (int i = 0; i < pending; ++i) {
+        const Parcel* selected = nullptr;
+        if (!service.processNext(selected).ok) {
+            break;
+        }
+        ++taken;
+        if (previous != nullptr && higherPriority(const_cast<Parcel*>(selected), const_cast<Parcel*>(previous))) {
+            ++outOfOrder;   // the new one outranks the one before it: the heap gave a wrong order
+        }
+        previous = selected;
+    }
+    printTiming("heap extractions", taken, msSince(start));
+    T1_CHECK(taken == pending && outOfOrder == 0 && service.pendingCount() == 0);
+    checkInvariantsOf(service);   // end
+}
+
+void testFuzz() {
+    const unsigned long long SEED = 20251108ULL;
+    const int STEPS = 20000;
+    const int MAX_PARCELS = 120;   // then a fresh service is started (invariant checking is O(n^2))
+    StressRandom rng(SEED);
+    ParcelService* service = new ParcelService();
+    int rollovers = 0;
+    int succeeded = 0;
+    for (int step = 0; step < STEPS; ++step) {
+        if (service->totalParcels() >= MAX_PARCELS) {
+            delete service;
+            service = new ParcelService();
+            ++rollovers;
+        }
+        const int roll = rng.below(100);
+        const ParcelList all = service->listAll();
+        const string id = all.count > 0 ? all.at(rng.below(all.count))->parcelId : "P9999";
+        string operation;
+        OpResult result = OpResult::fail("");
+        const Parcel* parcel = nullptr;
+        if (roll < 25) {
+            NewParcelInput in = makeInput("REC901", "Tan Ah Kow");
+            in.type = static_cast<ParcelType>(rng.below(PARCEL_TYPE_COUNT));
+            in.arrivalDateTime = randomArrival(rng);
+            operation = "register";
+            result = service->registerParcel(in, parcel);
+        } else if (roll < 40) {
+            operation = "sortNextIncoming";
+            result = service->sortNextIncoming(Route::None, "");
+        } else if (roll < 55) {
+            operation = "processNext";
+            result = service->processNext(parcel);
+        } else if (roll < 65) {
+            operation = "completeProcessing " + id;
+            result = service->completeProcessing(id, "Done");
+        } else if (roll < 70) {
+            operation = "holdParcel " + id;
+            result = service->holdParcel(id, "Check");
+        } else if (roll < 75) {
+            operation = "releaseHold " + id;
+            result = service->releaseHold(id);
+        } else if (roll < 80) {
+            operation = "markCollected " + id;
+            result = service->markCollected(id, "");
+        } else if (roll < 83) {
+            operation = "cancelParcel " + id;
+            result = service->cancelParcel(id, "Reason");
+        } else if (roll < 85) {
+            operation = "reportMissing " + id;
+            result = service->reportMissing(id, "Lost");
+        } else if (roll < 93) {
+            ParcelEdit edit;
+            edit.setType = true;
+            edit.type = static_cast<ParcelType>(rng.below(PARCEL_TYPE_COUNT));
+            edit.setArrival = rng.below(2) == 0;
+            edit.arrival = randomArrival(rng);
+            operation = "updateParcelDetails " + id;
+            result = service->updateParcelDetails(id, edit);
+        } else if (roll < 97) {
+            operation = "removeRecord " + id;
+            result = service->removeRecord(id);
+        } else {
+            operation = "markReturned " + id;
+            result = service->markReturned(id, "Refused");
+        }
+        succeeded += result.ok ? 1 : 0;
+        string problem;
+        if (!service->checkInvariants(problem)) {
+            cout << "FUZZ FAILURE: seed " << SEED << ", step " << step << ", operation " << operation << ": " << problem << "\n";
+            T1_CHECK_MSG(false, "invariant violated during the fuzz run (details printed above)");
+            break;
+        }
+        T1_CHECK(true);   // one check per verified step, so the total shows the run really happened
+    }
+    cout << "STRESS fuzz: " << STEPS << " random operations (seed " << SEED << "), " << succeeded
+         << " succeeded, " << rollovers << " fresh services\n";
+    delete service;
+}
+
+void testStress() {
+    testStressBulk();
+    testFuzz();
+}
+
 }  // namespace
 
-int runSelfTests(bool reportLeaks) {
+int runSelfTests(bool reportLeaks, bool stress) {
     g_checks = 0;
     g_failures = 0;
 
@@ -3068,6 +3282,10 @@ int runSelfTests(bool reportLeaks) {
     testExceptions();
     beginSuite("Api");
     testApi();
+    if (stress) {
+        beginSuite("Stress");
+        testStress();
+    }
 
     cout << g_checks << " checks, " << g_failures << " failures\n";
 
