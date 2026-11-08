@@ -19,7 +19,7 @@ The program is split into 3 layers: **data structure → logic → menu**. The m
 - Allocation uses **round-robin**: check the resource at the **front**. Once it gets a job, it moves to the **rear**, so the next job goes to a different resource. The workload is **shared fairly** and no counter is overworked.
 - Moving front → rear in a circular array takes just **two index updates** (`dequeue` then `enqueue`). Nothing is shifted, so it is **O(1)**.
 - In a normal linear array queue, the space before `front` is wasted after a dequeue. The circular version **reuses the freed slots** with `(index + 1) % MAX_RESOURCES`.
-- The number of counters on campus is small and known, so a **fixed capacity** (10) is realistic. It also gives a real "full" boundary condition.
+- The number of counters on campus is small and known, so a **fixed capacity** (20) is realistic: the team dataset has 10 resources, leaving room to register 10 more. It also gives a real "full" boundary condition.
 
 ### Why not the others?
 | Structure | Why it does not fit Task 3 |
@@ -27,7 +27,7 @@ The program is split into 3 layers: **data structure → logic → menu**. The m
 | Normal queue | Slots before `front` are wasted, and rotating would need shifting or reallocation |
 | Stack | LIFO: the same resource on top would get every job, which is unfair |
 | Priority queue | Resources have no priority. We want fair rotation, not "most urgent first" |
-| BST | Good for searching by key, but there is no rotation. With ≤10 resources a linear search is fine |
+| BST | Good for searching by key, but there is no rotation. With ≤20 resources a linear search is fine |
 
 ### Key code
 ```cpp
@@ -71,7 +71,7 @@ P4 -> DD01 no, SH01 no, DP01 no, DP02 no, CC01* busy, CC02* busy, CC03* busy
 (* = Occupied)
 ```
 Each collection parcel went to a **different** counter. That is the fairness round-robin gives.
-Option 2 in the menu shows the array `front index` and `rear index`, so you can show the wrap-around live: after many rotations you will see something like `front index 8, rear index 7`.
+Option 2 in the menu shows the array `front index` and `rear index`, so you can show the wrap-around live: after many rotations you will see something like `front index 9, rear index 2`.
 
 ## 4. Requirement → code mapping
 
@@ -96,7 +96,7 @@ Option 2 in the menu shows the array `front index` and `rear index`, so you can 
 | Duplicate active assignment | `validateJob` | "parcel P000001AA is already being handled by CC01" (same check for request ID) |
 | Invalid release | `releaseResource` | "Invalid release: DP01 is Available and is not handling any parcel." |
 | Invalid update | `updateStatus` | same status again; setting "Occupied" without a parcel is refused |
-| Extra: queue full / empty | `registerResource`, `assignAutomatic` | "maximum of 10 resources reached (circular queue is full)" |
+| Extra: queue full / empty | `registerResource`, `assignAutomatic` | "maximum of 20 resources reached (circular queue is full)" |
 | Extra: wrong type chosen manually | `assignToChosen` | "DD01 is a Delivery Desk, but Recipient Collection needs a Collection Counter." |
 | Extra: removing a busy resource | `removeResource` | "Cannot remove CC01: it is handling parcel …" |
 
@@ -105,7 +105,7 @@ Option 2 in the menu shows the array `front index` and `rear index`, so you can 
 - Occupied → Available counts as a **release**, so the transaction counter goes up.
 - Occupied → Unavailable/Maintenance clears the job from that resource and re-assigns it, so a parcel is never "stuck" on a broken counter.
 
-## 6. Time complexity (n = number of resources, max 10)
+## 6. Time complexity (n = number of resources, max 20)
 
 | Operation | Big-O | Why |
 |-----------|-------|-----|
@@ -119,8 +119,8 @@ Option 2 in the menu shows the array `front index` and `rear index`, so you can 
 | Space | O(MAX_RESOURCES) | fixed array |
 
 ## 7. Limitations and possible improvements
-- **Fixed capacity** (10). Fine for campus counters, but it would need resizing for a bigger site.
-- **Search is linear O(n)**. That is fine for n ≤ 10. For hundreds of resources a hash table or BST indexed by ID would be faster.
+- **Fixed capacity** (20). Fine for campus counters, but it would need resizing for a bigger site.
+- **Search is linear O(n)**. That is fine for n ≤ 20. For hundreds of resources a hash table or BST indexed by ID would be faster.
 - **Removing from the middle is O(n)**, because a queue only supports removal at the front.
 - If no resource is free, the parcel is **not stored in a waiting line**. Staff must try again after a release. A waiting queue could be added as an improvement.
 
