@@ -36,65 +36,32 @@
 #include <cstdio>
 
 // -----------------------------------------------------------------------------
-// 1. INCLUDE TASK 1 (Wong Zi Sean - Unmodified files in "Task 1/" or "task1/")
+// 1. INCLUDE TASK 1 (Wong Zi Sean - files in "Task 1/")
 // -----------------------------------------------------------------------------
-#if __has_include("Task 1/Parcel.cpp")
-    #include "Task 1/Parcel.cpp"
-    #include "Task 1/StatusRules.cpp"
-    #include "Task 1/StringUtil.cpp"
-    #include "Task 1/DateTimeUtil.cpp"
-    #define isDigitChar task1_validator_isDigitChar
-    #include "Task 1/Validator.cpp"
-    #undef isDigitChar
-    #include "Task 1/InputHelper.cpp"
-    #include "Task 1/Task1Menu.cpp"
-    #include "Task 1/Task1Api.cpp"
-    #include "Task 1/SelfTest.cpp"
-#elif __has_include("task1/Parcel.cpp")
-    #include "task1/Parcel.cpp"
-    #include "task1/StatusRules.cpp"
-    #include "task1/StringUtil.cpp"
-    #include "task1/DateTimeUtil.cpp"
-    #define isDigitChar task1_validator_isDigitChar
-    #include "task1/Validator.cpp"
-    #undef isDigitChar
-    #include "task1/InputHelper.cpp"
-    #include "task1/Task1Menu.cpp"
-    #include "task1/Task1Api.cpp"
-    #include "task1/SelfTest.cpp"
-#endif
+#include "Task 1/Parcel.cpp"
+#include "Task 1/StatusRules.cpp"
+#include "Task 1/StringUtil.cpp"
+#include "Task 1/DateTimeUtil.cpp"
+#define isDigitChar task1_validator_isDigitChar
+#include "Task 1/Validator.cpp"
+#undef isDigitChar
+#include "Task 1/InputHelper.cpp"
+#include "Task 1/Task1Menu.cpp"
+#include "Task 1/Task1Api.cpp"
+#include "Task 1/SelfTest.cpp"
 
 // -----------------------------------------------------------------------------
-// 2. INCLUDE TASK 2 (Lim Shu Ye - Modular files in "Task 2/" or "task2/")
+// 2. INCLUDE TASK 2 (Lim Shu Ye - header-only modules in "Task 2/")
 // -----------------------------------------------------------------------------
-#if __has_include("Task 2/ServiceRequest.cpp")
-    #include "Task 2/ServiceRequest.cpp"
-    #include "Task 2/ServicePriorityQueue.cpp"
-    #include "Task 2/ServiceExecutionQueue.cpp"
-    #include "Task 2/ServiceRequestManager.cpp"
-    #include "Task 2/Task2Menu.cpp"
-#elif __has_include("task2/ServiceRequest.cpp")
-    #include "task2/ServiceRequest.cpp"
-    #include "task2/ServicePriorityQueue.cpp"
-    #include "task2/ServiceExecutionQueue.cpp"
-    #include "task2/ServiceRequestManager.cpp"
-    #include "task2/Task2Menu.cpp"
-#endif
+#include "Task 2/Task2_ServiceManagement.cpp"
 
 // -----------------------------------------------------------------------------
-// 3. INCLUDE TASK 3 (Ong Zinn Hong - Unmodified files in "Task 3/" or "task3/")
+// 3. INCLUDE TASK 3 (Ong Zinn Hong - files in "Task 3/")
 // -----------------------------------------------------------------------------
-#if __has_include("Task 3/Resource.cpp")
-    #include "Task 3/Resource.cpp"
-    #include "Task 3/ResourceCircularQueue.cpp"
-    #include "Task 3/ResourceManager.cpp"
-    #include "Task 3/Task3Menu.cpp"
-#elif __has_include("task3/Resource.cpp")
-    #include "task3/Resource.cpp"
-    #include "task3/ResourceCircularQueue.cpp"
-    #include "task3/ResourceManager.cpp"
-    #include "task3/Task3Menu.cpp"
-#endif
+#include "Task 3/Resource.cpp"
+#include "Task 3/ResourceCircularQueue.cpp"
+#include "Task 3/ResourceManager.cpp"
+#include "Task 3/Task3Menu.cpp"
 
 // -----------------------------------------------------------------------------
 // 4. INCLUDE TASK 4 (Ooi Ker Min - Unmodified "Task 4/Task4_ParcelActivity.cpp")
@@ -104,32 +71,19 @@
 // -----------------------------------------------------------------------------
 namespace task4_module {
 #define main runTask4Standalone
-#if __has_include("Task 4/Task4_ParcelActivity.cpp")
-    #include "Task 4/Task4_ParcelActivity.cpp"
-#elif __has_include("task4/Task4_ParcelActivity.cpp")
-    #include "task4/Task4_ParcelActivity.cpp"
-#endif
+#include "Task 4/Task4_ParcelActivity.cpp"
 #undef main
 } // namespace task4_module
 
 // -----------------------------------------------------------------------------
 // 5. INCLUDE TASK 5 (Ong Jyong Vey - Unmodified files in "Task 5/" or "task5/")
 // -----------------------------------------------------------------------------
-#if __has_include("Task 5/ParcelBST.cpp")
-    #include "Task 5/ParcelBST.cpp"
-    #define readLine task5_readLine
-    #define printMenu task5_printMenu
-    #include "Task 5/Task5Menu.cpp"
-    #undef readLine
-    #undef printMenu
-#elif __has_include("task5/ParcelBST.cpp")
-    #include "task5/ParcelBST.cpp"
-    #define readLine task5_readLine
-    #define printMenu task5_printMenu
-    #include "task5/Task5Menu.cpp"
-    #undef readLine
-    #undef printMenu
-#endif
+#include "Task 5/ParcelBST.cpp"
+#define readLine task5_readLine
+#define printMenu task5_printMenu
+#include "Task 5/Task5Menu.cpp"
+#undef readLine
+#undef printMenu
 
 // =============================================================================
 // SECTION 6: SHARED SYSTEM STATE & CROSS-MODULE ADAPTER BRIDGE
