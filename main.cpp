@@ -1,3 +1,22 @@
+// main.cpp
+// Purpose: thin launcher. "--data <path>" makes the program use another parcel file instead of
+// data/task1_parcels.csv (the scripted tests use it so they never touch the real data).
+// The team's integration main will replace this file.
+
+// Task 1: main.cpp
+// Keep it for running task 1
+#include <string>
+
+#include "task1/Task1Api.hpp"
+
+int main(int argc, char* argv[]) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--data" && i + 1 < argc) {
+            task1::setDataFilePath(argv[++i]);
+        }
+    }
+    return task1::runTask1Module();
 // =============================================================================
 // SMART CAMPUS PARCEL COLLECTION AND DELIVERY MANAGEMENT SYSTEM
 // INTEGRATED C++ PROTOTYPE (TASKS 1 - 5 MASTER LAUNCHER & BRIDGE)

@@ -1,0 +1,12 @@
+.vs/
+x64/
+Debug/
+Release/
+SCPCDMS_.*/
+*.user
+*.obj
+*.pdb
+*.ilk
+*.exe
+tests/outputs/*
+!tests/outputs/.gitkeep
