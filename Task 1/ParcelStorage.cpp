@@ -20,9 +20,14 @@ namespace task1 {
 
 namespace {
 
+// The file is the team's shared Parcels.csv (10 columns, Task 1's parcel record is the base). Task 1 is its only
+// writer. Dates are local time "YYYY-MM-DD hh:mm"; inside Task 1 they are "YYYY-MM-DDThh:mm:ssZ" text (the same
+// digits, nothing is converted). Type, status and route use the display names ("Standard Parcel",
+// "Ready for Collection", "Return to Sender"); the upper-case tokens are still accepted when reading.
+// A blank Route or LastUpdated is allowed (the route is rebuilt after loading; last-updated = arrival time).
 constexpr int PARCEL_FIELD_COUNT = 10;
 const char* const HEADER_LINE =
-    "parcelId,recipientId,recipientName,deliveryCompany,parcelType,arrivalDateTime,status,route,lastUpdated,remarks";
+    "ParcelID,RecipientID,RecipientName,DeliveryCompany,ParcelType,ArrivalDateTime,ParcelStatus,Route,LastUpdated,Remarks";
 const char* const UTF8_BOM = "\xEF\xBB\xBF";   // some editors put these 3 bytes at the start of a file
 
 // Last line of defence: a field must never contain a comma, a quote or a control character. The
@@ -50,6 +55,45 @@ bool problem(const OpResult& check, string& reason) {
     return !check.ok;
 }
 
+// Type and status: the team files use the display names, older Task 1 files used upper-case tokens.
+bool parseType(const string& text, ParcelType& out) {
+    for (int i = 0; i < PARCEL_TYPE_COUNT; ++i) {
+        if (equalsIgnoreCase(trim(text), toDisplay(static_cast<ParcelType>(i)))) {
+            out = static_cast<ParcelType>(i);
+            return true;
+        }
+    }
+    return fromToken(text, out);
+}
+
+bool parseStatus(const string& text, ParcelStatus& out) {
+    for (int i = 0; i < PARCEL_STATUS_COUNT; ++i) {
+        if (equalsIgnoreCase(trim(text), toDisplay(static_cast<ParcelStatus>(i)))) {
+            out = static_cast<ParcelStatus>(i);
+            return true;
+        }
+    }
+    return fromToken(text, out);
+}
+
+bool parseRoute(const string& text, Route& out) {
+    for (int i = 0; i < ROUTE_COUNT; ++i) {
+        if (equalsIgnoreCase(trim(text), toDisplay(static_cast<Route>(i)))) {
+            out = static_cast<Route>(i);
+            return true;
+        }
+    }
+    return fromToken(text, out);
+}
+
+// "2026-11-06T09:00:00Z" -> "2026-11-06 09:00" (the team file format).
+string toTeamDateTime(const string& iso) {
+    if (iso.size() < 16) {
+        return iso;
+    }
+    return iso.substr(0, 10) + " " + iso.substr(11, 5);
+}
+
 // Turns the 10 fields of one row into a Parcel. Returns false with the reason if any field is wrong.
 bool parseNativeRow(const string raw[], Parcel& parcel, string& reason) {
     string f[PARCEL_FIELD_COUNT];
@@ -61,16 +105,12 @@ bool parseNativeRow(const string raw[], Parcel& parcel, string& reason) {
         problem(validateArrival(f[5], false), reason) || problem(validateRemarks(f[9]), reason)) {
         return false;   // false = a saved file is never rejected for a "future" arrival time
     }
-    if (!fromToken(f[4], parcel.type)) {
+    if (!parseType(f[4], parcel.type)) {
         reason = "Invalid parcel type '" + f[4] + "'";
         return false;
     }
-    if (!fromToken(f[6], parcel.status)) {
+    if (!parseStatus(f[6], parcel.status)) {
         reason = "Invalid status '" + f[6] + "'";
-        return false;
-    }
-    if (!fromToken(f[7], parcel.route)) {
-        reason = "Invalid route '" + f[7] + "'";
         return false;
     }
     parcel.parcelId = normalizeParcelId(f[0]);
@@ -78,7 +118,15 @@ bool parseNativeRow(const string raw[], Parcel& parcel, string& reason) {
     parcel.recipientName = normalizeName(f[2]);
     parcel.deliveryCompany = collapseSpaces(f[3]);
     normalizeDateTimeInput(f[5], parcel.arrivalDateTime);   // checked by validateArrival above
-    if (!normalizeDateTimeInput(f[8], parcel.lastUpdated)) {
+    if (f[7].empty()) {
+        parcel.route = Route::None;   // repairRoute rebuilds it after loading
+    } else if (!parseRoute(f[7], parcel.route)) {
+        reason = "Invalid route '" + f[7] + "'";
+        return false;
+    }
+    if (f[8].empty()) {
+        parcel.lastUpdated = parcel.arrivalDateTime;
+    } else if (!normalizeDateTimeInput(f[8], parcel.lastUpdated)) {
         reason = "Invalid last-updated date/time '" + f[8] + "'";
         return false;
     }
@@ -118,8 +166,8 @@ OpResult saveParcels(const string& path, const ParcelList& parcels) {
         for (int i = 0; i < parcels.count; ++i) {
             const Parcel& p = *parcels.at(i);
             file << csvSafe(p.parcelId) << ',' << csvSafe(p.recipientId) << ',' << csvSafe(p.recipientName) << ','
-                 << csvSafe(p.deliveryCompany) << ',' << toToken(p.type) << ',' << csvSafe(p.arrivalDateTime) << ','
-                 << toToken(p.status) << ',' << toToken(p.route) << ',' << csvSafe(p.lastUpdated) << ','
+                 << csvSafe(p.deliveryCompany) << ',' << toDisplay(p.type) << ',' << toTeamDateTime(p.arrivalDateTime) << ','
+                 << toDisplay(p.status) << ',' << toDisplay(p.route) << ',' << toTeamDateTime(p.lastUpdated) << ','
                  << csvSafe(p.remarks) << "\n";
         }
         file.flush();

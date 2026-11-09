@@ -512,6 +512,8 @@ void runIntegratedTask1Bridge() {
                 np->parcelType      = pType;
                 np->arrivalDateTime = nowStr;
                 np->parcelStatus    = "Received";
+                np->route           = "None";                 // not sorted yet
+                np->lastUpdated     = np->arrivalDateTime;
                 np->remarks         = notes;
                 np->next            = NULL;
                 task4_module::appendParcel(np);

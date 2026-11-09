@@ -42,7 +42,7 @@ constexpr int RECENT_BUFFER_CAPACITY = 10;      // circular queue: "last N regis
 constexpr int PAGE_SIZE = 15;                   // rows per page in long listings
 
 // ---- Data files (relative to the working directory = project folder in VS) ---
-constexpr const char* DATA_FILE_PATH = "data/task1_parcels.csv";
+constexpr const char* DATA_FILE_PATH = "Parcels.csv";   // the team's shared parcel file
 
 // ---- Generated Parcel IDs --------------------------------------------------------
 constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;   // the first auto-generated ID is P1001

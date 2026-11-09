@@ -53,6 +53,7 @@ struct RequestNodeType { ServiceRequestRecord info; RequestNodeType* link; };
 struct ParcelNodeType {
     string parcelID, recipientID, recipientName, deliveryCompany;
     string parcelType, arrivalDateTime, parcelStatus, remarks;
+    string route, lastUpdated;   // Task 1's routing / last-update columns: Task 2 only carries them
     ParcelNodeType* link;
 };
 struct Task2Result { bool ok; string message; };

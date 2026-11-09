@@ -9,7 +9,7 @@ namespace task1 {
 // Runs the interactive Task 1 menu (loads the saved data first, saves on exit). Returns: 0 on normal exit.
 int runTask1Module();
 
-// Uses `path` instead of the default data/task1_parcels.csv for loading and saving. Call it BEFORE
+// Uses `path` instead of the default Parcels.csv for loading and saving. Call it BEFORE
 // runTask1Module (main.cpp does this for the command-line option --data <path>).
 void setDataFilePath(const std::string& path);
 
