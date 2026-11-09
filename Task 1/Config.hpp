@@ -45,8 +45,8 @@ constexpr int PAGE_SIZE = 15;                   // rows per page in long listing
 constexpr const char* DATA_FILE_PATH = "data/task1_parcels.csv";
 
 // ---- Generated Parcel IDs --------------------------------------------------------
-constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;
-constexpr long LAST_PARCEL_NUMBER = 9999;              // P9999 is the last four-digit Parcel ID   // the first auto-generated ID is P1001
+constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;   // the first auto-generated ID is P1001
+constexpr long LAST_PARCEL_NUMBER = 9999;              // P9999 is the last four-digit Parcel ID
 
 // ---- Known delivery companies (shown as a menu; "Other (type name)" is added by the menu) ---
 // The 10 companies of the team reference workbook. Other names such as SPX are typed under "Other".

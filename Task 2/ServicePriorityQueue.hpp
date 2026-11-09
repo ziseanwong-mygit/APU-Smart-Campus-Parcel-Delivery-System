@@ -51,8 +51,8 @@ struct ServiceRequestRecord {
 
 struct RequestNodeType { ServiceRequestRecord info; RequestNodeType* link; };
 struct ParcelNodeType {
-    string parcelID, recipientID, recipientName, companyID, deliveryCompany;
-    string parcelType, categoryID, arrivalDateTime, parcelStatus, handlingNotes;
+    string parcelID, recipientID, recipientName, deliveryCompany;
+    string parcelType, arrivalDateTime, parcelStatus, remarks;
     ParcelNodeType* link;
 };
 struct Task2Result { bool ok; string message; };

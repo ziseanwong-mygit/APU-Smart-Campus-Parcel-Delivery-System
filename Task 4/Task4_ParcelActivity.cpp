@@ -19,13 +19,11 @@ struct Parcel {
     string parcelID;          
     string recipientID;     
     string recipientName;   
-    string companyID;        
     string deliveryCompany;   
     string parcelType;       
-    string categoryID;        
     string arrivalDateTime;   
     string parcelStatus;      
-    string handlingNotes;     
+    string remarks;           // optional note (Task 1 owns parcels; same field as Task 1's remarks)
     Parcel* next;            
 };
 
@@ -351,14 +349,13 @@ bool loadParcels() {
         if (trim(line).empty()) continue;
         string f[20]; int n = 0;
         parseCSVLine(line, f, 20, n);
-        if (n < 10) continue;
+        if (n < 8) continue;
 
         Parcel* p = new Parcel;
         p->parcelID = f[0]; p->recipientID = f[1];
-        p->recipientName = f[2]; p->companyID = f[3];
-        p->deliveryCompany = f[4]; p->parcelType = f[5];
-        p->categoryID = f[6]; p->arrivalDateTime = f[7];
-        p->parcelStatus = f[8]; p->handlingNotes = f[9];
+        p->recipientName = f[2]; p->deliveryCompany = f[3];
+        p->parcelType = f[4]; p->arrivalDateTime = f[5];
+        p->parcelStatus = f[6]; p->remarks = f[7];
         p->next = NULL;
         appendParcel(p);
     }
@@ -466,13 +463,13 @@ void writeRow(ofstream& file, const string values[], int count) {
 
 void saveParcels() {
     ofstream file("Parcels.csv");
-    file << "ParcelID,RecipientID,RecipientName,CompanyID,DeliveryCompany,ParcelType,CategoryID,ArrivalDateTime,ParcelStatus,HandlingNotes\n";
+    file << "ParcelID,RecipientID,RecipientName,DeliveryCompany,ParcelType,ArrivalDateTime,ParcelStatus,Remarks\n";
     Parcel* p = parcelHead;
     while (p != NULL) {
-        string f[10] = {p->parcelID,p->recipientID,p->recipientName,p->companyID,
-            p->deliveryCompany,p->parcelType,p->categoryID,p->arrivalDateTime,
-            p->parcelStatus,p->handlingNotes};
-        writeRow(file, f, 10); p = p->next;
+        string f[8] = {p->parcelID,p->recipientID,p->recipientName,
+            p->deliveryCompany,p->parcelType,p->arrivalDateTime,
+            p->parcelStatus,p->remarks};
+        writeRow(file, f, 8); p = p->next;
     }
 }
 

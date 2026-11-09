@@ -309,11 +309,11 @@ public:
         while (getline(pf, line)) {
             if (trimStr(line).empty()) continue;
             parseCSV(line, f, 24, n);
-            if (n >= 10) {
+            if (n >= 8) {
                 ParcelNodeType p;
-                p.parcelID=f[0]; p.recipientID=f[1]; p.recipientName=f[2]; p.companyID=f[3];
-                p.deliveryCompany=f[4]; p.parcelType=f[5]; p.categoryID=f[6];
-                p.arrivalDateTime=f[7]; p.parcelStatus=f[8]; p.handlingNotes=f[9]; p.link=NULL;
+                p.parcelID=f[0]; p.recipientID=f[1]; p.recipientName=f[2];
+                p.deliveryCompany=f[3]; p.parcelType=f[4];
+                p.arrivalDateTime=f[5]; p.parcelStatus=f[6]; p.remarks=f[7]; p.link=NULL;
                 insertParcelAtEnd(p);
             }
         }
@@ -379,12 +379,12 @@ public:
 
         ofstream po(parcelTarget.c_str());
         if (!po.is_open()) return false;
-        po << "ParcelID,RecipientID,RecipientName,CompanyID,DeliveryCompany,ParcelType,CategoryID,ArrivalDateTime,ParcelStatus,HandlingNotes\n";
+        po << "ParcelID,RecipientID,RecipientName,DeliveryCompany,ParcelType,ArrivalDateTime,ParcelStatus,Remarks\n";
         for (ParcelNodeType* p=parcelHead; p; p=p->link) {
             po << csvEscape(p->parcelID) << ',' << csvEscape(p->recipientID) << ',' << csvEscape(p->recipientName) << ','
-               << csvEscape(p->companyID) << ',' << csvEscape(p->deliveryCompany) << ',' << csvEscape(p->parcelType) << ','
-               << csvEscape(p->categoryID) << ',' << csvEscape(p->arrivalDateTime) << ',' << csvEscape(p->parcelStatus) << ','
-               << csvEscape(p->handlingNotes) << '\n';
+               << csvEscape(p->deliveryCompany) << ',' << csvEscape(p->parcelType) << ','
+               << csvEscape(p->arrivalDateTime) << ',' << csvEscape(p->parcelStatus) << ','
+               << csvEscape(p->remarks) << '\n';
         }
         po.close(); return (bool)po;
     }

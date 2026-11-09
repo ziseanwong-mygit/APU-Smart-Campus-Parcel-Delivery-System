@@ -503,8 +503,7 @@ void runIntegratedTask1Bridge() {
                 int ptChoice = 1;
                 if (!task2::promptNumber("  Parcel Type (1-5): ", 1, 5, ptChoice)) break;
                 string pType = PARCEL_TYPES[ptChoice - 1];
-                string catID = "CAT00" + std::to_string(ptChoice);
-                if (!task2::promptLine("  Handling Notes (optional): ", notes)) break;
+                if (!task2::promptLine("  Remarks (optional): ", notes)) break;
                 if (notes.empty()) notes = "Registered at campus delivery centre";
 
                 string nowStr = task2::currentLocalTimestamp();
@@ -514,13 +513,11 @@ void runIntegratedTask1Bridge() {
                 np->parcelID        = parcelID;
                 np->recipientID     = recID;
                 np->recipientName   = task1::normalizeName(recName);
-                np->companyID       = "COMP001";
                 np->deliveryCompany = company;
                 np->parcelType      = pType;
-                np->categoryID      = catID;
                 np->arrivalDateTime = nowStr;
                 np->parcelStatus    = "Received";
-                np->handlingNotes   = notes;
+                np->remarks         = notes;
                 np->next            = NULL;
                 task4_module::appendParcel(np);
                 task4_module::saveParcels();
@@ -549,11 +546,11 @@ void runIntegratedTask1Bridge() {
                 } else {
                     cout << "\n  Parcel ID        : " << p->parcelID << "\n"
                          << "  Recipient        : " << p->recipientID << " - " << p->recipientName << "\n"
-                         << "  Delivery Company : " << p->deliveryCompany << " (" << p->companyID << ")\n"
-                         << "  Parcel Type      : " << p->parcelType << " (" << p->categoryID << ")\n"
+                         << "  Delivery Company : " << p->deliveryCompany << "\n"
+                         << "  Parcel Type      : " << p->parcelType << "\n"
                          << "  Arrival Time     : " << p->arrivalDateTime << "\n"
                          << "  Current Status   : " << p->parcelStatus << "\n"
-                         << "  Handling Notes   : " << p->handlingNotes << "\n";
+                         << "  Remarks          : " << p->remarks << "\n";
                 }
                 break;
             }

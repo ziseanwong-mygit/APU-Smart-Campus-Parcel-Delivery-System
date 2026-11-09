@@ -55,7 +55,7 @@ struct Parcel {
     ParcelStatus status = ParcelStatus::Received;
     Route route = Route::None;             // set when the parcel is sorted
     string lastUpdated;                    // UTC ISO-8601, set on every change
-    string remarks;                        // optional note (hold reason, missing note ...); = the workbook's HandlingNotes
+    string remarks;                        // optional note (hold reason, missing note ...); = the Remarks column of Parcels.csv
 };
 
 // What the completed-records stack stores: a COPY of the final facts, never a pointer to a Parcel,
