@@ -1,6 +1,3 @@
-// ResourceCircularQueue.cpp
-// Purpose: circular queue operations. The key idea is "(index + 1) % MAX_RESOURCES":
-// when an index reaches the end of the array it wraps back to 0, so freed slots are reused.
 #include "ResourceCircularQueue.hpp"
 
 namespace task3 {
@@ -23,7 +20,7 @@ bool ResourceCircularQueue::enqueue(const Resource& resource) {
     if (isFull()) {
         return false;
     }
-    rear = (rear + 1) % MAX_RESOURCES;   // move rear forward, wrap around at the end
+    rear = (rear + 1) % MAX_RESOURCES;
     items[rear] = resource;
     count++;
     return true;
@@ -34,7 +31,7 @@ bool ResourceCircularQueue::dequeue(Resource& out) {
         return false;
     }
     out = items[front];
-    front = (front + 1) % MAX_RESOURCES;  // move front forward, wrap around at the end
+    front = (front + 1) % MAX_RESOURCES;
     count--;
     return true;
 }
@@ -48,11 +45,11 @@ Resource* ResourceCircularQueue::peekFront() {
 
 void ResourceCircularQueue::rotate() {
     if (count <= 1) {
-        return;   // nothing to rotate
+        return;
     }
     Resource temp;
-    dequeue(temp);   // take from the front ...
-    enqueue(temp);   // ... and put it at the rear
+    dequeue(temp);
+    enqueue(temp);
 }
 
 Resource* ResourceCircularQueue::at(int position) {
@@ -77,4 +74,4 @@ int ResourceCircularQueue::rearIndex() const {
     return rear;
 }
 
-}  // namespace task3
+}

@@ -1,5 +1,3 @@
-// Resource.cpp
-// Purpose: enum -> text conversions and the allocation rule.
 #include "Resource.hpp"
 
 namespace task3 {
@@ -56,4 +54,4 @@ ResourceType requiredResourceFor(ServiceType service) {
     return ResourceType::CollectionCounter;
 }
 
-}  // namespace task3
+}

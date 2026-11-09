@@ -1,5 +1,3 @@
-// Task3Menu.cpp
-// Purpose: console screens for Task 3. Reads input, calls ResourceManager, prints the result.
 #include "Task3Menu.hpp"
 
 #include <iomanip>
@@ -8,11 +6,6 @@ using namespace std;
 
 namespace task3 {
 
-// ======================================================================
-// Input helpers (getline based, so a wrong input never breaks cin)
-// ======================================================================
-
-// Reads one trimmed line. Returns false at end of input.
 static bool readLine(const string& prompt, string& out) {
     cout << prompt;
     string line;
@@ -23,7 +16,6 @@ static bool readLine(const string& prompt, string& out) {
     return true;
 }
 
-// Reads a whole number between minValue and maxValue. Returns false at end of input.
 static bool readNumber(const string& prompt, int minValue, int maxValue, int& out) {
     string line;
     while (readLine(prompt, line)) {
@@ -50,8 +42,6 @@ static void printResult(const OpResult& result) {
 static void printLine() {
     cout << string(96, '-') << "\n";
 }
-
-// ---- choose an enum value from a small numbered list ----
 
 static bool chooseResourceType(ResourceType& out) {
     cout << "  1. Collection Counter\n  2. Delivery Desk\n"
@@ -88,7 +78,6 @@ static bool readResourceId(string& out) {
     return true;
 }
 
-// Reads the parcel ID and the optional request ID of a job.
 static bool readJob(string& parcelId, string& requestId) {
     if (!readLine("  Parcel ID (e.g. P1001): ", parcelId)) return false;
     parcelId = toUpperText(parcelId);
@@ -97,11 +86,6 @@ static bool readJob(string& parcelId, string& requestId) {
     return true;
 }
 
-// ======================================================================
-// Screens
-// ======================================================================
-
-// Shows one resource as a table row.
 static void printResourceRow(int position, const Resource& r) {
     string job = "-";
     if (r.status == ResourceStatus::Occupied) {
@@ -117,7 +101,6 @@ static void printResourceRow(int position, const Resource& r) {
          << r.transactionsHandled << "\n";
 }
 
-// Expected output: resource list + current resource status.
 static void showAllResources(const ResourceManager& manager) {
     const ResourceCircularQueue& queue = manager.getQueue();
     cout << "\n=== RESOURCE LIST (in round-robin order, front first) ===\n";
@@ -237,7 +220,6 @@ static void removeScreen(ResourceManager& manager) {
     printResult(manager.removeResource(resourceId));
 }
 
-// Expected output: current resource handling each request + utilisation information.
 static void reportScreen(const ResourceManager& manager) {
     const ResourceCircularQueue& queue = manager.getQueue();
     cout << "\n=== UTILISATION & ASSIGNMENT REPORT ===\n";
@@ -279,10 +261,6 @@ static void reportScreen(const ResourceManager& manager) {
          << " resources occupied (" << (occupied * 100 / queue.size()) << "%)\n";
 }
 
-// ======================================================================
-// Main menu
-// ======================================================================
-
 int runTask3Module(ResourceManager& manager) {
     while (true) {
         cout << "\n=== TASK 3: COLLECTION COUNTER & DELIVERY RESOURCE MANAGEMENT ===\n"
@@ -320,4 +298,4 @@ int runTask3Module(ResourceManager& manager) {
     }
 }
 
-}  // namespace task3
+}
