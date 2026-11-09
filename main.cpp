@@ -867,6 +867,13 @@ bool ownerUpdateParcel(const string& oldID, Parcel& p, string& message) {
 }
 
 bool ownerDeleteParcel(const string& parcelID, string& message) {
+    // Refuse while a Task 2 service request still refers to this parcel (it would be left orphaned).
+    for (task2::RequestNodeType* n = integration::g_task2Manager.getMasterHead(); n != NULL; n = n->link) {
+        if (task2::sameParcelID(n->info.parcelID, parcelID)) {
+            message = "[Task 2] Service request " + n->info.requestID + " still refers to this parcel; it cannot be deleted.";
+            return false;
+        }
+    }
     task1::ParcelService& owner = task1::sharedParcelService();
     task1::OpResult check = owner.canRemove(parcelID);
     if (!check.ok) { message = "[Task 1] " + check.message; return false; }
