@@ -827,6 +827,79 @@ bool ownerApplyChanges(const string& parcelID, const string& newParcelStatus,
     return true;
 }
 
+// Task 4's undo: each owner puts its own record back (the owners' tables are not asked: the change being undone
+// was legal). All three are checked first, then all three are changed, so an undo is all or nothing.
+bool ownerRestoreChanges(const string& parcelID, const string& newParcelStatus, const string& previousParcelStatus,
+                         const string& requestID, const string& newRequestStatus, const string& previousRequestStatus,
+                         const string& resourceID, const string& newResourceStatus, const string& previousResourceStatus,
+                         string& message) {
+    using namespace integration;
+    task1::ParcelService& owner = task1::sharedParcelService();
+    string canonPID = toCanonicalParcelID(parcelID);
+
+    bool doParcel = !parcelID.empty() && !newParcelStatus.empty() && !previousParcelStatus.empty();
+    bool doRequest = !requestID.empty() && !newRequestStatus.empty() && !previousRequestStatus.empty();
+    bool doResource = !resourceID.empty() && !newResourceStatus.empty() && !previousResourceStatus.empty();
+
+    task1::ParcelStatus pNow = task1::ParcelStatus::Pending, pBefore = task1::ParcelStatus::Pending;
+    if (doParcel) {
+        bool a = false, b = false;
+        for (int i = 0; i < task1::PARCEL_STATUS_COUNT; ++i) {
+            task1::ParcelStatus st = static_cast<task1::ParcelStatus>(i);
+            if (task1::toDisplay(st) == newParcelStatus) { pNow = st; a = true; }
+            if (task1::toDisplay(st) == previousParcelStatus) { pBefore = st; b = true; }
+        }
+        if (!a || !b) { message = "Unknown parcel status in this activity."; return false; }
+    }
+    task3::ResourceStatus rNow = task3::ResourceStatus::Available, rBefore = task3::ResourceStatus::Available;
+    task3::Resource* res = NULL;
+    task3::ServiceType service = task3::ServiceType::RecipientCollection;
+    string jobParcel = canonPID, jobRequest = requestID;
+    if (doResource) {
+        res = g_task3Manager.findById(resourceID);
+        if (res == NULL) { message = "[Task 3] Invalid Resource ID: " + resourceID + " does not exist."; return false; }
+        bool a = false, b = false;
+        for (int i = 0; i < 4; ++i) {
+            task3::ResourceStatus st = static_cast<task3::ResourceStatus>(i);
+            if (task3::toText(st) == newResourceStatus) { rNow = st; a = true; }
+            if (task3::toText(st) == previousResourceStatus) { rBefore = st; b = true; }
+        }
+        if (!a || !b) { message = "[Task 3] Unknown resource status in this activity."; return false; }
+        service = serviceForResourceRow(requestID, res->type);
+        if (jobParcel.empty() && !requestID.empty()) {
+            task2::ServiceRequestRecord* req = g_task2Manager.findRequestById(requestID);
+            if (req != NULL) jobParcel = toCanonicalParcelID(req->parcelID);
+        }
+    }
+
+    for (int apply = 0; apply < 2; ++apply) {
+        bool on = apply == 1;
+        if (doResource) {
+            task3::OpResult r = g_task3Manager.restoreStatus(res->resourceId, rNow, rBefore, jobParcel, jobRequest,
+                                                             service, on);
+            if (!r.ok) { message = "[Task 3] " + r.message; return false; }
+        }
+        if (doRequest) {
+            task2::Task2Result r = g_task2Manager.restoreRequestStatus(requestID, newRequestStatus,
+                                                                       previousRequestStatus, resourceID, on);
+            if (!r.ok) { message = "[Task 2] " + r.message; return false; }
+        }
+        if (doParcel) {
+            task1::OpResult r = owner.restoreStatus(canonPID, pNow, pBefore, on);
+            if (!r.ok) { message = "[Task 1] " + r.message; return false; }
+        }
+    }
+
+    // Each owner saves its own file. Task 4's own lists are NOT rebuilt here: its menu is holding pointers into them.
+    task1::saveSharedParcels();
+    g_task2Manager.saveToCSV();
+    g_task3Manager.saveToCSV("Resources.csv");
+    refreshTask2Parcels();
+    syncParcelsIntoTask5BST();
+    message = "";
+    return true;
+}
+
 }  // namespace task4_module
 
 // =============================================================================

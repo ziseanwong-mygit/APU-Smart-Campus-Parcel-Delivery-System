@@ -326,6 +326,49 @@ OpResult ResourceManager::updateStatus(const string& resourceId, ResourceStatus 
     return {true, resourceId + " changed from " + oldStatus + " to " + toText(newStatus) + "."};
 }
 
+OpResult ResourceManager::restoreStatus(const string& resourceId, ResourceStatus expectedNow, ResourceStatus previous,
+                                        const string& parcelId, const string& requestId, ServiceType service,
+                                        bool apply) {
+    Resource* resource = findById(resourceId);
+    if (resource == nullptr) {
+        return {false, "Invalid Resource ID: " + resourceId + " does not exist."};
+    }
+    if (resource->status != expectedNow) {
+        return {false, resourceId + " is now " + toText(resource->status) + ", not " + toText(expectedNow) + "."};
+    }
+    if (expectedNow == previous) {
+        return {true, ""};
+    }
+    bool leavingJob = expectedNow == ResourceStatus::Occupied;    // undoing an assignment
+    bool enteringJob = previous == ResourceStatus::Occupied;      // undoing a release
+    if ((leavingJob && previous != ResourceStatus::Available) ||
+        (enteringJob && expectedNow != ResourceStatus::Available)) {
+        return {false, "The change of " + resourceId + " from " + toText(previous) + " to " + toText(expectedNow) +
+                       " moved a job to another resource and cannot be undone safely."};
+    }
+    if (enteringJob) {
+        OpResult check = validateJob(parcelId, requestId);   // the job must not be handled elsewhere by now
+        if (!check.ok) return check;
+    }
+    if (!apply) {
+        return {true, ""};
+    }
+    if (leavingJob) {
+        resource->status = ResourceStatus::Available;
+        resource->currentParcelId = "";
+        resource->currentRequestId = "";
+    } else if (enteringJob) {
+        resource->status = ResourceStatus::Occupied;
+        resource->currentParcelId = parcelId;
+        resource->currentRequestId = requestId;
+        resource->currentService = service;
+        if (resource->transactionsHandled > 0) resource->transactionsHandled--;
+    } else {
+        resource->status = previous;
+    }
+    return {true, resourceId + " restored to " + toText(previous) + "."};
+}
+
 // ======================================================================
 // Search (linear search through the queue - O(n), n is at most MAX_RESOURCES)
 // ======================================================================

@@ -161,6 +161,33 @@ OpResult ParcelService::changeStatus(const string& parcelId, ParcelStatus newSta
     return result;
 }
 
+OpResult ParcelService::restoreStatus(const string& parcelId, ParcelStatus expectedNow, ParcelStatus previous,
+                                      bool apply) {
+    Parcel* parcel = findMutable(parcelId);
+    if (parcel == nullptr) {
+        return OpResult::fail(notFoundMessage(parcelId));
+    }
+    if (parcel->status != expectedNow) {
+        return OpResult::fail("Parcel " + parcel->parcelId + " is now " + toDisplay(parcel->status) + ", not " +
+                              toDisplay(expectedNow) + ".");
+    }
+    if (!apply || previous == expectedNow) {
+        return OpResult::success();
+    }
+    parcel->status = previous;
+    parcel->lastUpdated = nowUtcIso();
+    if (previous == ParcelStatus::Received) {
+        parcel->route = Route::None;
+    } else if (previous == ParcelStatus::Pending && (parcel->route == Route::None || parcel->route == Route::Hold)) {
+        parcel->route = suggestRoute(*parcel);
+    }
+    const OpResult rebuilt = rebuildStructures();
+    if (!rebuilt.ok) {
+        return rebuilt;
+    }
+    return OpResult::success("Parcel " + parcel->parcelId + " restored to " + toDisplay(previous));
+}
+
 ParcelList ParcelService::allParcels() const {
     return m_registry.snapshot();
 }

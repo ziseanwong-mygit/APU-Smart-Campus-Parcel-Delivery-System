@@ -44,6 +44,14 @@ public:
     // ---------- 4. Update resource status ----------
     OpResult updateStatus(const string& resourceId, ResourceStatus newStatus);
 
+    // ---------- Undo support (Task 4) ----------
+    // Puts a resource back in a status it had before (the change being undone was legal). The resource must
+    // have the status `expectedNow`. Occupied <-> Available restores the job (parcelId / requestId / service) and
+    // does not count as a finished transaction; a release that is undone takes its transaction back.
+    // Moves that involved another resource (a job that was moved away) are refused. apply = false only checks.
+    OpResult restoreStatus(const string& resourceId, ResourceStatus expectedNow, ResourceStatus previous,
+                           const string& parcelId, const string& requestId, ServiceType service, bool apply);
+
     // ---------- Search ----------
     Resource* findById(const string& resourceId);
     Resource* findByParcel(const string& parcelId);

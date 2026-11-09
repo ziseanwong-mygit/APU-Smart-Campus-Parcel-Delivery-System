@@ -20,6 +20,13 @@ bool externalOwners = false;
 bool ownerApplyChanges(const string& parcelID, const string& newParcelStatus,
                        const string& requestID, const string& newRequestStatus,
                        const string& resourceID, const string& newResourceStatus, string& message);
+// Implemented in main.cpp. Puts the three records back to their previous statuses through the owners.
+// An empty ID or status means "not part of this activity". Returns false with the reason when an owner
+// cannot restore its record safely; then nothing has been changed.
+bool ownerRestoreChanges(const string& parcelID, const string& newParcelStatus, const string& previousParcelStatus,
+                         const string& requestID, const string& newRequestStatus, const string& previousRequestStatus,
+                         const string& resourceID, const string& newResourceStatus, const string& previousResourceStatus,
+                         string& message);
 #endif
 
 // SECTION 1: RECORD STRUCTURES (DATA NODES)
@@ -904,15 +911,19 @@ void undoActivity() {
         return;
     }
 
-    Parcel* p = findParcel(a->parcelID);
-    if (p == NULL) {
-        cout << "Error: Related parcel no longer exists.\n";
-        return;
-    }
-    if (!validParcelStatus(a->previousParcelStatus) ||
-        p->parcelStatus != a->newParcelStatus) {
-        cout << "Error: Parcel status has changed or previous status is invalid. Undo stopped.\n";
-        return;
+    // An activity may involve only a resource (no parcel status change): then there is no parcel to check.
+    Parcel* p = NULL;
+    if (!a->parcelID.empty() && !a->newParcelStatus.empty()) {
+        p = findParcel(a->parcelID);
+        if (p == NULL) {
+            cout << "Error: Related parcel no longer exists.\n";
+            return;
+        }
+        if (!validParcelStatus(a->previousParcelStatus) ||
+            p->parcelStatus != a->newParcelStatus) {
+            cout << "Error: Parcel status has changed or previous status is invalid. Undo stopped.\n";
+            return;
+        }
     }
 
     ServiceRequest* req = NULL;
@@ -937,8 +948,21 @@ void undoActivity() {
         }
     }
 
+#ifdef INTEGRATED_SYSTEM_BUILD
+    {
+        string refused;
+        if (!ownerRestoreChanges(p != NULL ? a->parcelID : "", a->newParcelStatus, a->previousParcelStatus,
+                                 a->requestID, a->newRequestStatus, a->previousRequestStatus,
+                                 a->resourceID, a->newResourceStatus, a->previousResourceStatus, refused)) {
+            cout << "Undo refused: " << refused << "\n";
+            cout << "Nothing was changed.\n";
+            return;
+        }
+    }
+#endif
+
     // Rollback entity states to previous values
-    p->parcelStatus = a->previousParcelStatus;
+    if (p != NULL) p->parcelStatus = a->previousParcelStatus;
     if (req != NULL) req->requestStatus = a->previousRequestStatus;
     if (res != NULL) res->currentStatus = a->previousResourceStatus;
 
@@ -972,7 +996,7 @@ void undoActivity() {
     cout << "Activity successfully reversed and reversal audit record created.\n";
     cout << "Original activity: " << a->activityID << "\n";
     cout << "Reversal activity: " << reversal->activityID << "\n";
-    cout << "Restored parcel status: " << p->parcelStatus << "\n";
+    if (p != NULL) cout << "Restored parcel status: " << p->parcelStatus << "\n";
     if (req != NULL) cout << "Restored request status: " << req->requestStatus << "\n";
     if (res != NULL) cout << "Restored resource status: " << res->currentStatus << "\n";
 }

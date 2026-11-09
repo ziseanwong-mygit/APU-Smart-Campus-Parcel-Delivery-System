@@ -207,6 +207,11 @@ public:
     // Changes nothing.
     OpResult checkStatusChange(const string& parcelId, ParcelStatus newStatus) const;
 
+    // Undo support (Task 4): puts the parcel back in a status it had before. The change being undone was legal, so
+    // the transition table is not asked; the parcel must have the status `expectedNow`. Every structure is then
+    // rebuilt from the registry (a parcel leaving a final status leaves the archive stack). apply = false only checks.
+    OpResult restoreStatus(const string& parcelId, ParcelStatus expectedNow, ParcelStatus previous, bool apply);
+
     // Every parcel as a non-owning list (hash-table order). The caller sorts it if it needs an order. O(n)
     ParcelList allParcels() const;
 

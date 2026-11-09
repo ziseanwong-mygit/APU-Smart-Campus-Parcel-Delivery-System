@@ -436,6 +436,24 @@ public:
         return {true, "Request " + r->requestID + ": " + previous + " -> " + newStatus + "."};
     }
 
+    // Undo support (Task 4): puts the request back in an earlier status. The request must have `expectedNow`.
+    // resourceID is the resource it had when it was Processing. apply = false only checks. Does not save.
+    Task2Result restoreRequestStatus(const string& requestID, const string& expectedNow, const string& previous,
+                                     const string& resourceID, bool apply) {
+        ServiceRequestRecord* r = findRequestById(requestID);
+        if (!r) return {false, "Invalid Request ID."};
+        if (r->requestStatus != expectedNow)
+            return {false, "Request " + r->requestID + " is now " + r->requestStatus + ", not " + expectedNow + "."};
+        if (!(previous == "Pending" || previous == "Processing" || previous == "Completed" ||
+              previous == "Returned" || previous == "Cancelled"))
+            return {false, "Unknown request status '" + previous + "'."};
+        if (!apply || previous == expectedNow) return {true, ""};
+        r->requestStatus = previous;
+        r->assignedResourceID = (previous == "Processing") ? resourceID : "";
+        rebuildActiveStructures();
+        return {true, "Request " + r->requestID + " restored to " + previous + "."};
+    }
+
     Task2Result createServiceRequest(const string& parcelID, const string& recipientID,
         const string& recipientName, const string& serviceType, const string& urgencyType,
         const string& details, const string& staffID) {
