@@ -657,7 +657,7 @@ public:
 
     void displayOverallActiveRequests() {
         rebuildActiveStructures();
-        cout << "\n========================== ACTIVE SERVICE REQUESTS ==========================\n";
+        cout << "\n============================================= ACTIVE SERVICE REQUESTS =============================================\n";
         cout << left << setw(10) << "Request" << setw(9) << "Parcel" << setw(21) << "Recipient"
              << setw(22) << "Service" << setw(7) << "Score" << setw(13) << "Status"
              << setw(18) << "Request Time" << "Queue\n" << string(115,'-') << "\n";
@@ -715,7 +715,7 @@ public:
         } else cout << "\nNo Pending requests are available.\n";
     }
     void displayRequestHistory() const {
-        cout << "\n============================ ALL REQUEST HISTORY ============================\n";
+        cout << "\n=============================================== ALL REQUEST HISTORY ===============================================\n";
         cout << left << setw(10) << "Request" << setw(9) << "Parcel" << setw(21) << "Recipient"
              << setw(22) << "Service" << setw(13) << "Status" << setw(18) << "Request Time" << "Reason / Details\n";
         cout << string(115,'-') << "\n";

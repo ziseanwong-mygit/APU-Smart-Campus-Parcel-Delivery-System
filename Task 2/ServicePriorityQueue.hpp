@@ -210,7 +210,7 @@ public:
     }
     void displayQueue(bool reverseOrder = false) const {
         cout << "\n=== PRIORITY QUEUE (PENDING, SCORE >= 45) ===\n";
-        if (isEmpty()) { cout << "  [Empty] No Pending requests in Priority Queue.\n"; return; }
+        if (isEmpty()) { cout << "[Empty] No Pending requests in Priority Queue.\n"; return; }
         cout << left << setw(6) << "Rank" << setw(10) << "Req ID" << setw(9) << "Parcel"
              << setw(21) << "Recipient" << setw(22) << "Service" << setw(7) << "Score"
              << setw(18) << "Request Time" << "Batch\n" << string(105, '-') << "\n";
