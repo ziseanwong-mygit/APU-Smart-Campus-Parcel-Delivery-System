@@ -197,8 +197,8 @@ void ResourceManager::giveJob(Resource& resource, const string& parcelId, const 
     resource.currentParcelId = parcelId;
     resource.currentRequestId = requestId;
     resource.currentService = service;
-    // INTEGRATION: Task 4 can record a "Resource Assignment" activity here,
-    // and Task 1 / Task 2 can update the parcel / request status.
+    // The integrated system (main.cpp) logs the "Resource Assignment" activity and updates the request
+    // and parcel when the Task 3 menu returns; this class only changes the resource.
 }
 
 OpResult ResourceManager::assignAutomatic(const string& parcelId, const string& requestId,
@@ -286,7 +286,7 @@ OpResult ResourceManager::releaseResource(const string& resourceId) {
     resource->status = ResourceStatus::Available;
     resource->currentParcelId = "";
     resource->currentRequestId = "";
-    // INTEGRATION: Task 1 / Task 2 can mark the parcel / request as completed here.
+    // The integrated system (main.cpp) completes the request in Task 2 when it sees this release.
     return {true, resourceId + " released. Parcel " + finishedParcel + " finished. " + resourceId +
                   " has now handled " + to_string(resource->transactionsHandled) + " transaction(s)."};
 }

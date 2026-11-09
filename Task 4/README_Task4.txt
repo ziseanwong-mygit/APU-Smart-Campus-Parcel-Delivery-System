@@ -56,6 +56,25 @@ TASK 4 DATA STRUCTURES
 - A successful undo marks the original activity as reversed and appends a
   separate "Reversal" audit activity.
 
+INSIDE THE INTEGRATED SYSTEM (main.cpp)
+---------------------------------------
+This file can still be compiled and run alone (steps above). In the integrated
+prototype it works differently, because each record type has one owner:
+- Parcels belong to Task 1 (Parcels.csv), service requests to Task 2
+  (ServiceRequests.csv) and resources to Task 3 (Resources.csv). Task 4 reads
+  them when its menu opens and does NOT write those three files. It writes only
+  ParcelActivities.csv.
+- Changes made in the Task 1, Task 3 and Task 5 menus are logged here
+  automatically after the menu closes (the Staff ID is asked once). Task 2
+  logs its own actions.
+- "Record a new parcel activity" and "Reverse / undo" change the parcel,
+  request and resource through their owners, so each owner's rules still apply.
+  If any owner refuses, nothing is changed and no activity is recorded.
+- Activity types used: Parcel Registration, Parcel Update, Service Request
+  Creation, Resource Assignment, Status Change, Collection Confirmation,
+  Cancellation, Return Processing (plus Parcel Removal, Resource Registration
+  and Resource Removal for record removals).
+
 ASSIGNMENT-WIDE STRUCTURE REQUIREMENT
 -------------------------------------
 The assignment requires Stack, Queue, Circular Queue, Priority Queue and
@@ -68,4 +87,4 @@ NOTES
 - All sample people and records are fictional.
 - Standard C++ containers vector, list, stack, queue, priority_queue and deque
   are not used.
-- This is a Task 4 module, not the complete five-task integrated system.
+- Run alone, this is only the Task 4 module; the complete five-task prototype is built from main.cpp.

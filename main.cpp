@@ -51,17 +51,9 @@
 #include "Task 1/SelfTest.cpp"
 
 // -----------------------------------------------------------------------------
-// 2. INCLUDE TASK 2 (Lim Shu Ye - 3 files in "Task 2/" or "task2/")
+// 2. INCLUDE TASK 2 (Lim Shu Ye - files in "Task 2/")
 // -----------------------------------------------------------------------------
-#if __has_include("Task 2/Task2_ServiceManagement.cpp")
-    #include "Task 2/Task2_ServiceManagement.cpp"
-#elif __has_include("Task 2/ServiceManagement.cpp")
-    #include "Task 2/ServiceManagement.cpp"
-#elif __has_include("task2/Task2_ServiceManagement.cpp")
-    #include "task2/Task2_ServiceManagement.cpp"
-#elif __has_include("task2/ServiceManagement.cpp")
-    #include "task2/ServiceManagement.cpp"
-#endif
+#include "Task 2/ServiceManagement.cpp"
 
 // -----------------------------------------------------------------------------
 // 3. INCLUDE TASK 3 (Ong Zinn Hong - files in "Task 3/")
@@ -565,11 +557,27 @@ namespace integration {
 string askStaffForLog(const char* what) {
     string staff;
     while (true) {
-        if (!task2::promptLine(string("  Staff ID for the ") + what + " (ST01-ST30): ", staff)) return "ST01";
+        if (!task2::promptLine(string("  Staff ID for the ") + what + " (ST01-ST30): ", staff)) return "";   // input ended: no Staff ID
         staff = task2::toUpperStr(task2::trimStr(staff));
         if (task2::isValidStaffID(staff)) return staff;
         cout << "  [ERROR] Invalid Staff ID. Enter ST01 to ST30.\n";
     }
+}
+
+// Requests that Task 2 closed (and resources Task 3 freed) because a parcel reached a final status in Task 1.
+// reconcileTask2WithTask1 fills this list; logTask1Changes puts the request and resource into the parcel's activity.
+struct ClosedByTask1 {
+    string parcelId, requestId, resourceId, previousRequest, newRequest;
+};
+const int MAX_CLOSED_BY_TASK1 = 64;
+ClosedByTask1 g_closedByTask1[MAX_CLOSED_BY_TASK1];
+int g_closedByTask1Count = 0;
+
+const ClosedByTask1* closureForParcel(const string& parcelId) {
+    for (int i = 0; i < g_closedByTask1Count; ++i) {
+        if (g_closedByTask1[i].parcelId == parcelId) return &g_closedByTask1[i];
+    }
+    return NULL;
 }
 
 struct Task1Snapshot {
@@ -629,6 +637,7 @@ void logTask1Changes(const Task1Snapshot& before) {
     }
     if (changes == 0) return;
     string staff = askStaffForLog("changes just made in Task 1");
+    if (staff.empty()) { cout << "  [WARN] No Staff ID entered: these changes were not logged.\n"; return; }
     for (int i = 0; i < after.count; ++i) {
         const task1::Parcel& p = *after.items[i];
         string now = task1::toDisplay(p.status);
@@ -637,8 +646,17 @@ void logTask1Changes(const Task1Snapshot& before) {
             task2::syncTask2RecordActivity(p.parcelId, "", "", "Parcel Registration", staff,
                 "", now, "", "", "", "", "New parcel registered at delivery centre", false);
         } else if (before.status[b] != now) {
-            task2::syncTask2RecordActivity(p.parcelId, "", "", activityTypeForStatus(now), staff,
-                before.status[b], now, "", "", "", "", "Parcel status changed in Task 1", true);
+            const ClosedByTask1* closed = closureForParcel(p.parcelId);
+            if (closed != NULL) {
+                // The request and the resource changed with the parcel: one activity records all three.
+                task2::syncTask2RecordActivity(p.parcelId, closed->requestId, closed->resourceId, activityTypeForStatus(now), staff,
+                    before.status[b], now, closed->previousRequest, closed->newRequest,
+                    closed->resourceId.empty() ? "" : "Occupied", closed->resourceId.empty() ? "" : "Available",
+                    "Parcel status changed in Task 1; request " + closed->requestId + " closed", false);
+            } else {
+                task2::syncTask2RecordActivity(p.parcelId, "", "", activityTypeForStatus(now), staff,
+                    before.status[b], now, "", "", "", "", "Parcel status changed in Task 1", true);
+            }
         } else if (before.detail[b] != parcelDetailText(p)) {
             task2::syncTask2RecordActivity(p.parcelId, "", "", "Parcel Update", staff,
                 now, now, "", "", "", "", "Parcel details updated", false);
@@ -673,6 +691,7 @@ void logTask3Changes(const Task3Snapshot& before) {
     }
     if (changes == 0) return;
     string staff = askStaffForLog("changes just made in Task 3");
+    if (staff.empty()) { cout << "  [WARN] No Staff ID entered: these changes were not logged.\n"; return; }
     for (int i = 0; i < queue.size(); ++i) {
         const task3::Resource* r = queue.at(i);
         int b = indexInTask3Snapshot(before, r->resourceId);
@@ -706,6 +725,7 @@ void logTask3Changes(const Task3Snapshot& before) {
 // When a parcel reaches a final status in Task 1 (Collected, Returned, Missing, Cancelled), its active service
 // request has nothing left to do: Task 2 closes it and Task 3 frees the resource that was handling it.
 void reconcileTask2WithTask1() {
+    g_closedByTask1Count = 0;
     bool changed = false;
     for (task2::RequestNodeType* n = g_task2Manager.getMasterHead(); n != NULL; n = n->link) {
         task2::ServiceRequestRecord& r = n->info;
@@ -728,6 +748,14 @@ void reconcileTask2WithTask1() {
         string previous = r.requestStatus;
         task2::Task2Result done = g_task2Manager.applyRequestStatusChange(r.requestID, target);
         if (done.ok) {
+            if (g_closedByTask1Count < MAX_CLOSED_BY_TASK1) {
+                ClosedByTask1& c = g_closedByTask1[g_closedByTask1Count++];
+                c.parcelId = toCanonicalParcelID(r.parcelID);
+                c.requestId = r.requestID;
+                c.resourceId = freed;
+                c.previousRequest = previous;
+                c.newRequest = target;
+            }
             cout << "  [Task 2] " << r.requestID << ": " << previous << " -> " << target << " (parcel " << r.parcelID
                  << " is " << status << " in Task 1)" << (freed.empty() ? "" : "; " + freed + " released in Task 3") << ".\n";
             changed = true;

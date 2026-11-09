@@ -246,7 +246,7 @@ void runTask5Menu(ParcelBST& tree) {
         }
 #ifndef INTEGRATED_SYSTEM_BUILD
         case 14: {
-            bool ok = tree.loadFromFile(trimText(readLine("File name (e.g. data/task5_sample_parcels.csv): ")), msg);
+            bool ok = tree.loadFromFile(trimText(readLine("File name (e.g. parcels.csv): ")), msg);
             cout << (ok ? "[OK] " : "[ERROR] ") << msg << endl;
             break;
         }
