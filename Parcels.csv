@@ -1,21 +1,21 @@
-ParcelID,RecipientID,RecipientName,CompanyID,DeliveryCompany,ParcelType,CategoryID,ArrivalDateTime,ParcelStatus,HandlingNotes
-P1001,REC001,Alicia Tan,COMP001,Campus Express,Standard Parcel,CAT001,2026-11-06 09:00,Pending,Normal parcel
-P1002,REC002,Daniel Lim,COMP002,Pos Laju,Fragile Parcel,CAT003,2026-11-06 09:15,Processing,Handle with care
-P1003,REC003,Mei Wong,COMP003,J&T Express,Document,CAT004,2026-11-06 10:00,Collected,Office document
-P1004,REC004,Jason Lee,COMP004,DHL eCommerce,Large Parcel,CAT002,2026-11-06 10:30,Cancelled,Use suitable counter
-P1005,REC005,Nur Izzah,COMP005,Ninja Van,Standard Parcel,CAT001,2026-11-06 11:00,Out for Delivery,Deliver to library
-P1006,REC006,Ryan Chong,COMP006,City-Link Express,Special-Handling Parcel,CAT005,2026-11-06 11:20,On Hold,Awaiting handling instruction
-P1007,REC007,Sofia Ng,COMP007,Flash Express,Document,CAT004,2026-11-06 12:00,Collected,Collected by recipient
-P1008,REC008,Adam Kumar,COMP008,GDEX,Fragile Parcel,CAT003,2026-11-06 13:10,Missing,Reported missing; investigation required
-P1009,REC009,Chloe Goh,COMP009,Best Express,Large Parcel,CAT002,2026-11-06 14:00,Returned,Returned to sender
-P1010,REC010,Ethan Tan,COMP010,ABX Express,Standard Parcel,CAT001,2026-11-06 14:30,Cancelled,Registration cancelled
-P1011,REC011,Lim Shu Ye,COMP004,DHL eCommerce,Special-Handling Parcel,CAT005,2026-11-06 14:45,Pending,Urgent lab equipment; temperature sensitive
-P1012,REC012,Ong Jyong Vey,COMP003,J&T Express,Fragile Parcel,CAT003,2026-11-06 15:00,Pending,Fragile monitor; re-delivery requested
-P1013,REC013,Ong Zinn Hong,COMP002,Pos Laju,Fragile Parcel,CAT003,2026-11-06 15:00,Pending,Fragile glass kit; re-delivery requested
-P1014,REC016,Dr. Hafizullah,COMP005,Ninja Van,Document,CAT004,2026-11-06 15:10,Pending,Urgent faculty exam papers delivery
-P1015,REC014,Ooi Ker Min,COMP007,Flash Express,Large Parcel,CAT002,2026-11-06 15:20,Pending,Deliver to Residence Block B
-P1016,REC015,Wong Zi Sean,COMP001,Campus Express,Standard Parcel,CAT001,2026-11-06 15:30,Pending,Counter collection at C01
-P1017,REC017,Aisha Rahman,COMP008,GDEX,Standard Parcel,CAT001,2026-11-06 15:30,Pending,Counter collection at C02
-P1018,REC018,Kelvin Phua,COMP006,City-Link Express,Large Parcel,CAT002,2026-11-06 15:45,Pending,Unclaimed 14 days; return to sender
-P1019,REC019,Prof. Rajesh,COMP009,Best Express,Special-Handling Parcel,CAT005,2026-11-06 16:00,Ready for Collection,Verified and ready at Counter C03
-P1020,REC020,Hannah Lee,COMP010,ABX Express,Standard Parcel,CAT001,2026-11-06 16:15,Received,Newly arrived parcel awaiting request
+ParcelID,RecipientID,RecipientName,DeliveryCompany,ParcelType,ArrivalDateTime,ParcelStatus,Route,LastUpdated,Remarks
+P1001,REC001,Alicia Tan,Campus Express,Standard Parcel,2026-11-06 09:00,Pending,Collection,2026-11-06 09:00,Normal parcel
+P1002,REC002,Daniel Lim,Pos Laju,Fragile Parcel,2026-11-06 09:15,Processing,Special Handling,2026-11-06 09:15,Handle with care
+P1003,REC003,Mei Wong,J&T Express,Document,2026-11-06 10:00,Collected,Collection,2026-11-06 10:00,Office document
+P1004,REC004,Jason Lee,DHL eCommerce,Large Parcel,2026-11-06 10:30,Cancelled,Delivery,2026-11-06 10:30,Use suitable counter
+P1005,REC005,Nur Izzah,Ninja Van,Standard Parcel,2026-11-06 11:00,Out for Delivery,Collection,2026-11-06 11:00,Deliver to library
+P1006,REC006,Ryan Chong,City-Link Express,Special-Handling Parcel,2026-11-06 11:20,On Hold,Hold,2026-11-06 11:20,Awaiting handling instruction
+P1007,REC007,Sofia Ng,Flash Express,Document,2026-11-06 12:00,Collected,Collection,2026-11-06 12:00,Collected by recipient
+P1008,REC008,Adam Kumar,GDEX,Fragile Parcel,2026-11-06 13:10,Missing,Special Handling,2026-11-06 13:10,Reported missing; investigation required
+P1009,REC009,Chloe Goh,Best Express,Large Parcel,2026-11-06 14:00,Returned,Return to Sender,2026-11-06 14:00,Returned to sender
+P1010,REC010,Ethan Tan,ABX Express,Standard Parcel,2026-11-06 14:30,Cancelled,Collection,2026-11-06 14:30,Registration cancelled
+P1011,REC011,Lim Shu Ye,DHL eCommerce,Special-Handling Parcel,2026-11-06 14:45,Pending,Special Handling,2026-11-06 14:45,Urgent lab equipment; temperature sensitive
+P1012,REC012,Ong Jyong Vey,J&T Express,Fragile Parcel,2026-11-06 15:00,Pending,Special Handling,2026-11-06 15:00,Fragile monitor; re-delivery requested
+P1013,REC013,Ong Zinn Hong,Pos Laju,Fragile Parcel,2026-11-06 15:00,Pending,Special Handling,2026-11-06 15:00,Fragile glass kit; re-delivery requested
+P1014,REC016,Dr. Hafizullah,Ninja Van,Document,2026-11-06 15:10,Pending,Collection,2026-11-06 15:10,Urgent faculty exam papers delivery
+P1015,REC014,Ooi Ker Min,Flash Express,Large Parcel,2026-11-06 15:20,Pending,Delivery,2026-11-06 15:20,Deliver to Residence Block B
+P1016,REC015,Wong Zi Sean,Campus Express,Standard Parcel,2026-11-06 15:30,Pending,Collection,2026-11-06 15:30,Counter collection at C01
+P1017,REC017,Aisha Rahman,GDEX,Standard Parcel,2026-11-06 15:30,Pending,Collection,2026-11-06 15:30,Counter collection at C02
+P1018,REC018,Kelvin Phua,City-Link Express,Large Parcel,2026-11-06 15:45,Pending,Delivery,2026-11-06 15:45,Unclaimed 14 days; return to sender
+P1019,REC019,Prof. Rajesh,Best Express,Special-Handling Parcel,2026-11-06 16:00,Ready for Collection,Special Handling,2026-11-06 16:00,Verified and ready at Counter C03
+P1020,REC020,Hannah Lee,ABX Express,Standard Parcel,2026-11-06 16:15,Received,None,2026-11-06 16:15,Newly arrived parcel awaiting request

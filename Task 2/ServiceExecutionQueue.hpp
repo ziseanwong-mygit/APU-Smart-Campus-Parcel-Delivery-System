@@ -151,6 +151,7 @@ private:
     int nextArrivalSeq;
     string activeParcelCsvPath;
     string activeRequestCsvPath;
+    bool parcelsExternal;   // true in the integrated system: Task 1 owns the parcels, Task 2 only mirrors them
 
     static bool parseLocalTimestamp(const string& value, tm& result) {
         int y, mo, d, h, mi;
@@ -224,7 +225,8 @@ public:
     ServiceRequestManager()
         : head(NULL), tail(NULL), size(0), parcelHead(NULL), parcelTail(NULL),
           parcelSize(0), nextReqNumber(1), nextArrivalSeq(1),
-          activeParcelCsvPath("Parcels.csv"), activeRequestCsvPath("ServiceRequests.csv") {}
+          activeParcelCsvPath("Parcels.csv"), activeRequestCsvPath("ServiceRequests.csv"),
+          parcelsExternal(false) {}
     ~ServiceRequestManager() { clearAll(); }
 
     void clearAll() {
@@ -232,6 +234,18 @@ public:
         while (parcelHead) { ParcelNodeType* n = parcelHead->link; delete parcelHead; parcelHead = n; }
         tail = NULL; parcelTail = NULL; size = 0; parcelSize = 0;
         pendingPQ.clear(); normalActiveQueue.clear();
+    }
+    // Integrated system: Task 1 owns the parcel records and Parcels.csv. Task 2 then neither reads nor writes
+    // that file; it keeps a read/update mirror of the parcels (refilled with insertParcelAtEnd).
+    void setParcelsManagedExternally(bool value) { parcelsExternal = value; }
+    void clearRequests() {
+        while (head) { RequestNodeType* n = head->link; delete head; head = n; }
+        tail = NULL; size = 0;
+        pendingPQ.clear(); normalActiveQueue.clear();
+    }
+    void clearParcels() {
+        while (parcelHead) { ParcelNodeType* n = parcelHead->link; delete parcelHead; parcelHead = n; }
+        parcelTail = NULL; parcelSize = 0;
     }
     const ServicePriorityQueue& getPendingPriorityQueue() const { return pendingPQ; }
     // Kept under its original name for compatibility with main.cpp's dashboard.
@@ -304,25 +318,28 @@ public:
 
     bool loadFromCSV(const string& parcelPath = "Parcels.csv",
                      const string& requestPath = "ServiceRequests.csv") {
-        clearAll(); nextReqNumber = 1; nextArrivalSeq = 1;
+        if (parcelsExternal) clearRequests(); else clearAll();
+        nextReqNumber = 1; nextArrivalSeq = 1;
         activeParcelCsvPath = parcelPath; activeRequestCsvPath = requestPath;
-        ifstream pf(activeParcelCsvPath.c_str());
-        if (!pf.is_open()) { activeParcelCsvPath = "../" + parcelPath; pf.open(activeParcelCsvPath.c_str()); }
-        if (!pf.is_open()) return false;
         string line, f[24]; int n = 0;
-        getline(pf, line);
-        while (getline(pf, line)) {
-            if (trimStr(line).empty()) continue;
-            parseCSV(line, f, 24, n);
-            if (n >= 10) {
-                ParcelNodeType p;
-                p.parcelID=f[0]; p.recipientID=f[1]; p.recipientName=f[2]; p.companyID=f[3];
-                p.deliveryCompany=f[4]; p.parcelType=f[5]; p.categoryID=f[6];
-                p.arrivalDateTime=f[7]; p.parcelStatus=f[8]; p.handlingNotes=f[9]; p.link=NULL;
-                insertParcelAtEnd(p);
+        if (!parcelsExternal) {
+            ifstream pf(activeParcelCsvPath.c_str());
+            if (!pf.is_open()) { activeParcelCsvPath = "../" + parcelPath; pf.open(activeParcelCsvPath.c_str()); }
+            if (!pf.is_open()) return false;
+            getline(pf, line);
+            while (getline(pf, line)) {
+                if (trimStr(line).empty()) continue;
+                parseCSV(line, f, 24, n);
+                if (n >= 10) {
+                    ParcelNodeType p;
+                    p.parcelID=f[0]; p.recipientID=f[1]; p.recipientName=f[2];
+                    p.deliveryCompany=f[3]; p.parcelType=f[4];
+                    p.arrivalDateTime=f[5]; p.parcelStatus=f[6]; p.route=f[7]; p.lastUpdated=f[8]; p.remarks=f[9]; p.link=NULL;
+                    insertParcelAtEnd(p);
+                }
             }
+            pf.close();
         }
-        pf.close();
 
         ifstream rf(activeRequestCsvPath.c_str());
         if (!rf.is_open()) { activeRequestCsvPath = "../" + requestPath; rf.open(activeRequestCsvPath.c_str()); }
@@ -386,15 +403,17 @@ public:
 
     // Save Parcels.csv using standard ofstream
     bool saveParcelsToCSV(const string& parcelPath = "") const {
+        if (parcelsExternal) return true;   // Task 1 writes Parcels.csv in integrated mode
         string parcelTarget = parcelPath.empty() ? activeParcelCsvPath : parcelPath;
         ofstream po(parcelTarget.c_str());
         if (!po.is_open()) return false;
-        po << "ParcelID,RecipientID,RecipientName,CompanyID,DeliveryCompany,ParcelType,CategoryID,ArrivalDateTime,ParcelStatus,HandlingNotes\n";
+        po << "ParcelID,RecipientID,RecipientName,DeliveryCompany,ParcelType,ArrivalDateTime,ParcelStatus,Route,LastUpdated,Remarks\n";
         for (ParcelNodeType* p=parcelHead; p; p=p->link) {
             po << csvEscape(p->parcelID) << ',' << csvEscape(p->recipientID) << ',' << csvEscape(p->recipientName) << ','
-               << csvEscape(p->companyID) << ',' << csvEscape(p->deliveryCompany) << ',' << csvEscape(p->parcelType) << ','
-               << csvEscape(p->categoryID) << ',' << csvEscape(p->arrivalDateTime) << ',' << csvEscape(p->parcelStatus) << ','
-               << csvEscape(p->handlingNotes) << '\n';
+               << csvEscape(p->deliveryCompany) << ',' << csvEscape(p->parcelType) << ','
+               << csvEscape(p->arrivalDateTime) << ',' << csvEscape(p->parcelStatus) << ','
+               << csvEscape(p->route) << ',' << csvEscape(p->lastUpdated) << ','
+               << csvEscape(p->remarks) << '\n';
         }
         po.close();
         return (bool)po;
@@ -410,6 +429,52 @@ public:
 #else
         return saveToCSV();
 #endif
+    }
+
+    // Used by Task 4's manual "record activity": a request status may only move along Task 2's own paths
+    // (Pending -> Processing / Cancelled, Processing -> Completed / Returned / Cancelled).
+    // Returns "" when the change is allowed (or is no change), otherwise the reason it is refused.
+    string checkRequestStatusChange(const string& requestID, const string& newStatus) const {
+        ServiceRequestRecord* r = findRequestById(requestID);
+        if (!r) return "Invalid Request ID.";
+        if (r->requestStatus == newStatus) return "";
+        bool allowed =
+            (r->requestStatus == "Pending" && (newStatus == "Processing" || newStatus == "Cancelled")) ||
+            (r->requestStatus == "Processing" &&
+             (newStatus == "Completed" || newStatus == "Returned" || newStatus == "Cancelled"));
+        if (!allowed)
+            return "Request " + r->requestID + " cannot change from " + r->requestStatus + " to " + newStatus + ".";
+        return "";
+    }
+    // Changes only the request itself (its parcel and resource are the other owners' business). Does not save.
+    Task2Result applyRequestStatusChange(const string& requestID, const string& newStatus) {
+        string why = checkRequestStatusChange(requestID, newStatus);
+        if (!why.empty()) return {false, why};
+        ServiceRequestRecord* r = findRequestById(requestID);
+        if (r->requestStatus == newStatus) return {true, "Request " + r->requestID + " is already " + newStatus + "."};
+        string previous = r->requestStatus;
+        r->requestStatus = newStatus;
+        if (newStatus == "Completed" || newStatus == "Returned" || newStatus == "Cancelled") r->assignedResourceID = "";
+        rebuildActiveStructures();
+        return {true, "Request " + r->requestID + ": " + previous + " -> " + newStatus + "."};
+    }
+
+    // Undo support (Task 4): puts the request back in an earlier status. The request must have `expectedNow`.
+    // resourceID is the resource it had when it was Processing. apply = false only checks. Does not save.
+    Task2Result restoreRequestStatus(const string& requestID, const string& expectedNow, const string& previous,
+                                     const string& resourceID, bool apply) {
+        ServiceRequestRecord* r = findRequestById(requestID);
+        if (!r) return {false, "Invalid Request ID."};
+        if (r->requestStatus != expectedNow)
+            return {false, "Request " + r->requestID + " is now " + r->requestStatus + ", not " + expectedNow + "."};
+        if (!(previous == "Pending" || previous == "Processing" || previous == "Completed" ||
+              previous == "Returned" || previous == "Cancelled"))
+            return {false, "Unknown request status '" + previous + "'."};
+        if (!apply || previous == expectedNow) return {true, ""};
+        r->requestStatus = previous;
+        r->assignedResourceID = (previous == "Processing") ? resourceID : "";
+        rebuildActiveStructures();
+        return {true, "Request " + r->requestID + " restored to " + previous + "."};
     }
 
     Task2Result createServiceRequest(const string& parcelID, const string& recipientID,
@@ -532,7 +597,7 @@ public:
         if (!trimStr(note).empty()) r->requestDetails += " | Completion note: "+trimStr(note);
         if (p) p->parcelStatus=nextParcel;
         syncTask2UpdateParcel(r->parcelID,nextParcel,r->serviceType);
-        appendActivity(*r,"Status Change",staffID,prevParcel,nextParcel,"Processing","Completed",resource,
+        appendActivity(*r,nextParcel=="Collected"?"Collection Confirmation":"Status Change",staffID,prevParcel,nextParcel,"Processing","Completed",resource,
             trimStr(note).empty()?"Service request completed":trimStr(note),false);
         rebuildActiveStructures(); bool saved=saveTask2Data();
         return {true,"Completed "+r->requestID+" (Processing -> Completed)"+
@@ -553,7 +618,7 @@ public:
         r->requestStatus="Returned"; r->returnReason=trimStr(reason); r->assignedResourceID="";
         if (p) p->parcelStatus="Returned";
         syncTask2UpdateParcel(r->parcelID,"Returned",r->serviceType);
-        appendActivity(*r,"Return",staffID,prevParcel,"Returned","Processing","Returned",resource,
+        appendActivity(*r,"Return Processing",staffID,prevParcel,"Returned","Processing","Returned",resource,
             "Return reason: "+r->returnReason,false);
         rebuildActiveStructures(); bool saved=saveTask2Data();
         return {true,"Returned "+r->requestID+". Reason saved separately."+

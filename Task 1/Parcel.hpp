@@ -46,8 +46,8 @@ bool fromToken(const string& token, Route& out);
 
 // One parcel record. Owned by ParcelRegistry (Phase 4); queues and heap hold non-owning pointers.
 struct Parcel {
-    string parcelId;                       // P1001 or P000000AA style, upper case, immutable once registered
-    string recipientId;                    // REC001 or R000000 style, upper case
+    string parcelId;                       // P1001 style, upper case, immutable once registered
+    string recipientId;                    // REC001 style, upper case
     string recipientName;
     string deliveryCompany;
     ParcelType type = ParcelType::Standard;
@@ -55,7 +55,7 @@ struct Parcel {
     ParcelStatus status = ParcelStatus::Received;
     Route route = Route::None;             // set when the parcel is sorted
     string lastUpdated;                    // UTC ISO-8601, set on every change
-    string remarks;                        // optional note (hold reason, missing note ...); = the workbook's HandlingNotes
+    string remarks;                        // optional note (hold reason, missing note ...); = the Remarks column of Parcels.csv
 };
 
 // What the completed-records stack stores: a COPY of the final facts, never a pointer to a Parcel,

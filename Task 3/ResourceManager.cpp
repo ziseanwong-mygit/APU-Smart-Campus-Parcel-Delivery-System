@@ -4,6 +4,7 @@
 #include "ResourceManager.hpp"
 
 #include <cctype>
+#include <fstream>
 
 namespace task3 {
 
@@ -28,14 +29,12 @@ string trimText(const string& text) {
 }
 
 bool isValidParcelId(const string& parcelId) {
-    if (parcelId.size() != 9 || parcelId[0] != 'P') {
+    // Team format: 'P' + 4 digits, e.g. P1001.
+    if (parcelId.size() != 5 || parcelId[0] != 'P') {
         return false;
     }
-    for (int i = 1; i <= 6; i++) {             // 6 digits
+    for (size_t i = 1; i < parcelId.size(); i++) {
         if (!isdigit(static_cast<unsigned char>(parcelId[i]))) return false;
-    }
-    for (int i = 7; i <= 8; i++) {             // 2 uppercase letters
-        if (!isupper(static_cast<unsigned char>(parcelId[i]))) return false;
     }
     return true;
 }
@@ -61,7 +60,7 @@ ResourceManager::ResourceManager() {
 // 1. Register and maintain resources
 // ======================================================================
 
-OpResult ResourceManager::registerResource(ResourceType type, const string& location) {
+OpResult ResourceManager::registerResource(ResourceType type, const string& location, const string& presetId) {
     // Boundary condition: the circular array has a fixed capacity.
     if (resources.isFull()) {
         return {false, "Cannot register: maximum of " + to_string(MAX_RESOURCES) +
@@ -80,12 +79,25 @@ OpResult ResourceManager::registerResource(ResourceType type, const string& loca
     // Auto-generate a unique ID such as CC01, CC02 ... Numbers are never reused,
     // and we still double-check so a duplicate ID can never be created.
     int typeIndex = static_cast<int>(type);
-    string newId = makeId(idPrefix(type), nextNumber[typeIndex]);
-    while (findById(newId) != nullptr) {
-        nextNumber[typeIndex]++;
+    string newId;
+    if (!presetId.empty()) {
+        // Loading saved data: keep the saved ID (never a duplicate) and keep the counter ahead of it.
+        newId = presetId;
+        if (findById(newId) != nullptr) {
+            return {false, "Cannot register: Resource ID " + newId + " already exists."};
+        }
+        if (newId.size() > 2 && newId.compare(0, 2, idPrefix(type)) == 0) {
+            int number = atoi(newId.c_str() + 2);
+            if (number >= nextNumber[typeIndex]) nextNumber[typeIndex] = number + 1;
+        }
+    } else {
         newId = makeId(idPrefix(type), nextNumber[typeIndex]);
+        while (findById(newId) != nullptr) {
+            nextNumber[typeIndex]++;
+            newId = makeId(idPrefix(type), nextNumber[typeIndex]);
+        }
+        nextNumber[typeIndex]++;
     }
-    nextNumber[typeIndex]++;
 
     Resource newResource;
     newResource.resourceId = newId;
@@ -141,14 +153,27 @@ OpResult ResourceManager::removeResource(const string& resourceId) {
 // 3. Assign a parcel or service request
 // ======================================================================
 
+#ifdef INTEGRATED_SYSTEM_BUILD
+// Implemented in main.cpp: confirms with Task 1 (parcel) and Task 2 (request) that the job is real.
+// Returns "" when the job is acceptable, otherwise the reason.
+string externalJobCheck(const string& parcelId, const string& requestId);
+#endif
+
 OpResult ResourceManager::validateJob(const string& parcelId, const string& requestId) {
     if (parcelId.empty()) {
         return {false, "Parcel ID is required."};
     }
     if (!isValidParcelId(parcelId)) {
-        return {false, "Invalid Parcel ID '" + parcelId + "'. Format: P + 6 digits + 2 letters, e.g. P000123AB."};
+        return {false, "Invalid Parcel ID '" + parcelId + "'. Format: P + 4 digits, e.g. P1001."};
     }
-    // INTEGRATION: Task 1 can be called here to confirm the parcel is registered.
+#ifdef INTEGRATED_SYSTEM_BUILD
+    {
+        string why = externalJobCheck(parcelId, requestId);
+        if (!why.empty()) {
+            return {false, why};
+        }
+    }
+#endif
 
     // Duplicate active assignment: the same parcel / request cannot be at two resources.
     Resource* holder = findByParcel(parcelId);
@@ -172,8 +197,8 @@ void ResourceManager::giveJob(Resource& resource, const string& parcelId, const 
     resource.currentParcelId = parcelId;
     resource.currentRequestId = requestId;
     resource.currentService = service;
-    // INTEGRATION: Task 4 can record a "Resource Assignment" activity here,
-    // and Task 1 / Task 2 can update the parcel / request status.
+    // The integrated system (main.cpp) logs the "Resource Assignment" activity and updates the request
+    // and parcel when the Task 3 menu returns; this class only changes the resource.
 }
 
 OpResult ResourceManager::assignAutomatic(const string& parcelId, const string& requestId,
@@ -261,7 +286,7 @@ OpResult ResourceManager::releaseResource(const string& resourceId) {
     resource->status = ResourceStatus::Available;
     resource->currentParcelId = "";
     resource->currentRequestId = "";
-    // INTEGRATION: Task 1 / Task 2 can mark the parcel / request as completed here.
+    // The integrated system (main.cpp) completes the request in Task 2 when it sees this release.
     return {true, resourceId + " released. Parcel " + finishedParcel + " finished. " + resourceId +
                   " has now handled " + to_string(resource->transactionsHandled) + " transaction(s)."};
 }
@@ -312,6 +337,49 @@ OpResult ResourceManager::updateStatus(const string& resourceId, ResourceStatus 
     string oldStatus = toText(resource->status);
     resource->status = newStatus;
     return {true, resourceId + " changed from " + oldStatus + " to " + toText(newStatus) + "."};
+}
+
+OpResult ResourceManager::restoreStatus(const string& resourceId, ResourceStatus expectedNow, ResourceStatus previous,
+                                        const string& parcelId, const string& requestId, ServiceType service,
+                                        bool apply) {
+    Resource* resource = findById(resourceId);
+    if (resource == nullptr) {
+        return {false, "Invalid Resource ID: " + resourceId + " does not exist."};
+    }
+    if (resource->status != expectedNow) {
+        return {false, resourceId + " is now " + toText(resource->status) + ", not " + toText(expectedNow) + "."};
+    }
+    if (expectedNow == previous) {
+        return {true, ""};
+    }
+    bool leavingJob = expectedNow == ResourceStatus::Occupied;    // undoing an assignment
+    bool enteringJob = previous == ResourceStatus::Occupied;      // undoing a release
+    if ((leavingJob && previous != ResourceStatus::Available) ||
+        (enteringJob && expectedNow != ResourceStatus::Available)) {
+        return {false, "The change of " + resourceId + " from " + toText(previous) + " to " + toText(expectedNow) +
+                       " moved a job to another resource and cannot be undone safely."};
+    }
+    if (enteringJob) {
+        OpResult check = validateJob(parcelId, requestId);   // the job must not be handled elsewhere by now
+        if (!check.ok) return check;
+    }
+    if (!apply) {
+        return {true, ""};
+    }
+    if (leavingJob) {
+        resource->status = ResourceStatus::Available;
+        resource->currentParcelId = "";
+        resource->currentRequestId = "";
+    } else if (enteringJob) {
+        resource->status = ResourceStatus::Occupied;
+        resource->currentParcelId = parcelId;
+        resource->currentRequestId = requestId;
+        resource->currentService = service;
+        if (resource->transactionsHandled > 0) resource->transactionsHandled--;
+    } else {
+        resource->status = previous;
+    }
+    return {true, resourceId + " restored to " + toText(previous) + "."};
 }
 
 // ======================================================================
@@ -375,6 +443,139 @@ OpResult ResourceManager::setTransactionsHandled(const string& resourceId, int c
     }
     resource->transactionsHandled = count;
     return {true, resourceId + " transaction count set to " + to_string(count) + "."};
+}
+
+// ======================================================================
+// Resources.csv
+// ======================================================================
+
+namespace {
+
+// Splits one CSV line into fields (supports "quoted, fields"). Returns the number of fields found (<= maxFields).
+int splitCsvLine(const string& line, string fields[], int maxFields) {
+    int count = 0;
+    string current;
+    bool quoted = false;
+    for (size_t i = 0; i <= line.size(); i++) {
+        char c = (i < line.size()) ? line[i] : ',';
+        if (quoted) {
+            if (c == '"' && i + 1 < line.size() && line[i + 1] == '"') { current += '"'; i++; }
+            else if (c == '"') quoted = false;
+            else current += c;
+        } else if (c == '"') {
+            quoted = true;
+        } else if (c == ',') {
+            if (count < maxFields) fields[count] = current;
+            count++;
+            current.clear();
+        } else if (c != '\r') {
+            current += c;
+        }
+    }
+    return count < maxFields ? count : maxFields;
+}
+
+string csvField(const string& text) {
+    if (text.find_first_of(",\"") == string::npos) return text;
+    string out = "\"";
+    for (char c : text) {
+        if (c == '"') out += "\"\"";
+        else out += c;
+    }
+    return out + "\"";
+}
+
+bool parseResourceType(const string& text, ResourceType& out) {
+    for (int i = 0; i < RESOURCE_TYPE_COUNT; i++) {
+        if (trimText(text) == toText(static_cast<ResourceType>(i))) {
+            out = static_cast<ResourceType>(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool parseResourceStatus(const string& text, ResourceStatus& out) {
+    for (int i = 0; i < 4; i++) {
+        if (trimText(text) == toText(static_cast<ResourceStatus>(i))) {
+            out = static_cast<ResourceStatus>(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+ServiceType defaultServiceFor(ResourceType type) {
+    switch (type) {
+        case ResourceType::CollectionCounter:      return ServiceType::RecipientCollection;
+        case ResourceType::DeliveryDesk:           return ServiceType::ReturnToSender;
+        case ResourceType::SpecialHandlingCounter: return ServiceType::SpecialHandling;
+        case ResourceType::DeliveryPersonnel:      return ServiceType::CampusDelivery;
+    }
+    return ServiceType::RecipientCollection;
+}
+
+}  // namespace
+
+void ResourceManager::clearAll() {
+    Resource ignored;
+    while (resources.dequeue(ignored)) {
+    }
+    for (int i = 0; i < RESOURCE_TYPE_COUNT; i++) {
+        nextNumber[i] = 1;
+    }
+}
+
+OpResult ResourceManager::loadFromCSV(const string& path, ServiceLookup lookup) {
+    ifstream file(path.c_str());
+    if (!file) {
+        return {true, "No resource file found (" + path + "): starting with no resources."};
+    }
+    clearAll();
+    string line;
+    string f[7];
+    int loaded = 0;
+    int skipped = 0;
+    getline(file, line);   // header row
+    while (getline(file, line)) {
+        if (trimText(line).empty()) continue;
+        if (splitCsvLine(line, f, 7) < 7) { skipped++; continue; }
+        for (int i = 0; i < 7; i++) f[i] = trimText(f[i]);
+        ResourceType type;
+        ResourceStatus status;
+        if (!parseResourceType(f[1], type) || !parseResourceStatus(f[3], status)) { skipped++; continue; }
+        if (!registerResource(type, f[2], f[0]).ok) { skipped++; continue; }
+        loaded++;
+        if (status == ResourceStatus::Occupied && !f[4].empty()) {
+            ServiceType service = lookup != nullptr ? lookup(f[5], type) : defaultServiceFor(type);
+            if (!assignToChosen(f[0], f[4], f[5], service).ok) skipped++;
+        } else if (status != ResourceStatus::Available && status != ResourceStatus::Occupied) {
+            updateStatus(f[0], status);
+        }
+        setTransactionsHandled(f[0], atoi(f[6].c_str()));
+    }
+    string message = "Loaded " + to_string(loaded) + " resources from " + path + ".";
+    if (skipped > 0) message += " " + to_string(skipped) + " row(s) skipped.";
+    return {true, message};
+}
+
+OpResult ResourceManager::saveToCSV(const string& path) const {
+    ofstream file(path.c_str());
+    if (!file) {
+        return {false, "Cannot write the resource file: " + path};
+    }
+    file << "ResourceID,ResourceType,Location,CurrentStatus,CurrentParcelID,CurrentRequestID,TransactionsHandled" << "\n";
+    for (int i = 0; i < resources.size(); i++) {
+        const Resource* r = resources.at(i);
+        file << csvField(r->resourceId) << ',' << csvField(toText(r->type)) << ',' << csvField(r->location) << ','
+             << toText(r->status) << ',' << csvField(r->currentParcelId) << ',' << csvField(r->currentRequestId) << ','
+             << r->transactionsHandled << "\n";
+    }
+    file.flush();
+    if (!file) {
+        return {false, "Writing the resource file failed: " + path};
+    }
+    return {true, "Saved " + to_string(resources.size()) + " resources to " + path + "."};
 }
 
 OpResult ResourceManager::loadSampleResources() {

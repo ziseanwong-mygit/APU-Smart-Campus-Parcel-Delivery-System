@@ -93,6 +93,9 @@ public:
     bool saveToFile(const string& path, string& message) const;
     bool loadFromFile(const string& path, string& message);   // merges into the tree
 
+    // Frees every node (the integrated system rebuilds the tree from Task 1's parcels).
+    void clear();
+
     bool isEmpty() const { return root == 0; }
     int size() const { return count; }
     int height() const { return heightOf(root); }

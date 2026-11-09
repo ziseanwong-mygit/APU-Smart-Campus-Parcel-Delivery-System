@@ -28,9 +28,22 @@ namespace task1 {
 
 // setDataFilePath is implemented in Task1MenuData.cpp (it owns the data path).
 
+ParcelService& sharedParcelService() {
+    static ParcelService service;   // created on first use, lives until the program ends
+    return service;
+}
+
+OpResult loadSharedParcels() {
+    LoadReport report;
+    return sharedParcelService().loadFromFile(dataFilePath(), true, report);
+}
+
+void saveSharedParcels() {
+    autosave(sharedParcelService());
+}
+
 int runTask1Module() {
-    ParcelService service;   // the one service for this run: it owns every data structure
-    runMainMenu(service);    // loads the saved data first and saves on exit
+    runMainMenu(sharedParcelService());   // loads the saved data first and saves on exit
     return 0;
 }
 

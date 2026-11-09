@@ -15,18 +15,14 @@
 namespace task1 {
 
 // ---- ID formats -------------------------------------------------------------
-// Two styles are accepted (docs/DATASET_MAPPING.md section 2):
-//   team style  : Parcel P1001 (P + 4-6 digits), Recipient REC001 (REC + 3-6 digits)
-//   brief style : Parcel P000000AA (P + 6 digits + 2 letters), Recipient R000000 (R + 6 digits)
+// One team-wide format, shared by every module:
+//   Parcel P1001 (P + 4 digits), Recipient REC001 (REC + 3-6 digits)
 constexpr char PARCEL_ID_PREFIX = 'P';
-constexpr char RECIPIENT_ID_PREFIX = 'R';                    // brief style
-constexpr const char* RECIPIENT_ID_TEAM_PREFIX = "REC";      // team style
+constexpr const char* RECIPIENT_ID_TEAM_PREFIX = "REC";
 constexpr int TEAM_PARCEL_MIN_DIGITS = 4;
-constexpr int TEAM_PARCEL_MAX_DIGITS = 6;
+constexpr int TEAM_PARCEL_MAX_DIGITS = 4;   // exactly 4 digits: P1001 to P9999
 constexpr int TEAM_RECIPIENT_MIN_DIGITS = 3;
 constexpr int TEAM_RECIPIENT_MAX_DIGITS = 6;
-constexpr int BRIEF_ID_DIGITS = 6;                           // P000000AA and R000000
-constexpr int BRIEF_PARCEL_LETTERS = 2;                      // the "AA" in P000000AA
 constexpr int MIN_PARCEL_ID_DIGITS_GENERATED = 4;            // formatParcelId pads to P0007, never P7
 
 // ---- Field length limits ----------------------------------------------------
@@ -46,10 +42,11 @@ constexpr int RECENT_BUFFER_CAPACITY = 10;      // circular queue: "last N regis
 constexpr int PAGE_SIZE = 15;                   // rows per page in long listings
 
 // ---- Data files (relative to the working directory = project folder in VS) ---
-constexpr const char* DATA_FILE_PATH = "data/task1_parcels.csv";
+constexpr const char* DATA_FILE_PATH = "Parcels.csv";   // the team's shared parcel file
 
 // ---- Generated Parcel IDs --------------------------------------------------------
 constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;   // the first auto-generated ID is P1001
+constexpr long LAST_PARCEL_NUMBER = 9999;              // P9999 is the last four-digit Parcel ID
 
 // ---- Known delivery companies (shown as a menu; "Other (type name)" is added by the menu) ---
 // The 10 companies of the team reference workbook. Other names such as SPX are typed under "Other".

@@ -112,6 +112,86 @@ OpResult ParcelService::transitionTo(Parcel& parcel, ParcelStatus newStatus, con
     return OpResult::success("Parcel " + parcel.parcelId + ": " + toDisplay(oldStatus) + " -> " + toDisplay(newStatus));
 }
 
+// ---------------------------------------------------------------- used by the other modules
+OpResult ParcelService::checkStatusChange(const string& parcelId, ParcelStatus newStatus) const {
+    const Parcel* parcel = findMutable(parcelId);
+    if (parcel == nullptr) {
+        return OpResult::fail(notFoundMessage(parcelId));
+    }
+    if (parcel->status == newStatus) {
+        return OpResult::success();
+    }
+    if (isTerminal(parcel->status)) {
+        return OpResult::fail(finishedMessage(*parcel));
+    }
+    if (isTransitionAllowed(parcel->status, newStatus)) {
+        return OpResult::success();
+    }
+    if (isTransitionAllowed(parcel->status, ParcelStatus::Processing) &&
+        isTransitionAllowed(ParcelStatus::Processing, newStatus)) {
+        return OpResult::success();   // takes the Processing stop on the way
+    }
+    return OpResult::fail("Cannot change Parcel " + parcel->parcelId + " from " + toDisplay(parcel->status) +
+                          " to " + toDisplay(newStatus) + ". Allowed: " + allowedTargetsText(parcel->status) + ".");
+}
+
+OpResult ParcelService::changeStatus(const string& parcelId, ParcelStatus newStatus, const string& note) {
+    const OpResult allowed = checkStatusChange(parcelId, newStatus);
+    if (!allowed.ok) {
+        return allowed;
+    }
+    Parcel* parcel = findMutable(parcelId);
+    if (parcel->status == newStatus) {
+        return OpResult::success("Parcel " + parcel->parcelId + " is already " + toDisplay(newStatus));
+    }
+    if (!isTransitionAllowed(parcel->status, newStatus)) {
+        const OpResult stop = transitionTo(*parcel, ParcelStatus::Processing, "");   // checked above
+        if (!stop.ok) {
+            return stop;
+        }
+    }
+    const Route oldRoute = parcel->route;
+    if (newStatus == ParcelStatus::Pending && (oldRoute == Route::None || oldRoute == Route::Hold)) {
+        parcel->route = suggestRoute(*parcel);   // a Pending parcel must have a real route
+    }
+    const OpResult result = transitionTo(*parcel, newStatus, note);
+    if (!result.ok) {
+        parcel->route = oldRoute;
+    }
+    return result;
+}
+
+OpResult ParcelService::restoreStatus(const string& parcelId, ParcelStatus expectedNow, ParcelStatus previous,
+                                      bool apply) {
+    Parcel* parcel = findMutable(parcelId);
+    if (parcel == nullptr) {
+        return OpResult::fail(notFoundMessage(parcelId));
+    }
+    if (parcel->status != expectedNow) {
+        return OpResult::fail("Parcel " + parcel->parcelId + " is now " + toDisplay(parcel->status) + ", not " +
+                              toDisplay(expectedNow) + ".");
+    }
+    if (!apply || previous == expectedNow) {
+        return OpResult::success();
+    }
+    parcel->status = previous;
+    parcel->lastUpdated = nowUtcIso();
+    if (previous == ParcelStatus::Received) {
+        parcel->route = Route::None;
+    } else if (previous == ParcelStatus::Pending && (parcel->route == Route::None || parcel->route == Route::Hold)) {
+        parcel->route = suggestRoute(*parcel);
+    }
+    const OpResult rebuilt = rebuildStructures();
+    if (!rebuilt.ok) {
+        return rebuilt;
+    }
+    return OpResult::success("Parcel " + parcel->parcelId + " restored to " + toDisplay(previous));
+}
+
+ParcelList ParcelService::allParcels() const {
+    return m_registry.snapshot();
+}
+
 // ---------------------------------------------------------------- sorting incoming parcels
 OpResult ParcelService::peekNextIncoming(const Parcel*& out) const {
     out = nullptr;

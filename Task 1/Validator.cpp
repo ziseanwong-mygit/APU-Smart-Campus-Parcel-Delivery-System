@@ -26,8 +26,8 @@ bool isAlphaChar(char c) {
 }
 
 // Tiny hand-written pattern matcher (no regex): true when 'id' is the prefix, then minDigits..maxDigits
-// digits, then exactly 'letters' upper-case letters. Example: ("P", 4, 6, 0) matches P1001;
-// ("P", 6, 6, 2) matches P000000AA. The digits are counted as one run, so P1001A fails both styles.
+// digits, then exactly 'letters' upper-case letters. Example: ("P", 4, 4, 0) matches P1001;
+// ("P", 6, 6, 2) would match P000000AA. The digits are counted as one run, so P1001A fails.
 bool matchesIdShape(const string& id, const string& prefix, int minDigits, int maxDigits, int letters) {
     if (id.compare(0, prefix.size(), prefix) != 0) {
         return false;
@@ -49,13 +49,9 @@ bool matchesIdShape(const string& id, const string& prefix, int minDigits, int m
     return true;
 }
 
-// Parcel ID in the team style (P1001) or the brief style (P000000AA). Expects an upper-case ID.
+// Parcel ID in the team style (P1001). Expects an upper-case ID.
 bool isTeamParcelId(const string& id) {
     return matchesIdShape(id, string(1, PARCEL_ID_PREFIX), TEAM_PARCEL_MIN_DIGITS, TEAM_PARCEL_MAX_DIGITS, 0);
-}
-
-bool isBriefParcelId(const string& id) {
-    return matchesIdShape(id, string(1, PARCEL_ID_PREFIX), BRIEF_ID_DIGITS, BRIEF_ID_DIGITS, BRIEF_PARCEL_LETTERS);
 }
 
 // True when every character is a letter, a digit (only if digitsAllowed) or listed in 'extra'.
@@ -100,9 +96,9 @@ string formatParcelId(long number) {
 bool extractParcelNumber(const string& id, long& n) {
     const string upper = normalizeParcelId(id);
     if (!isTeamParcelId(upper)) {
-        return false;   // brief-style IDs (P000000AA) carry no counter value
+        return false;   // not a team-style Parcel ID
     }
-    n = stol(upper.substr(1));   // at most 6 digits, so stol cannot overflow or throw
+    n = stol(upper.substr(1));   // at most 4 digits, so stol cannot overflow or throw
     return true;
 }
 
@@ -122,11 +118,11 @@ OpResult validateParcelId(const string& value) {
     if (!required.ok) {
         return required;
     }
-    // Two fixed styles keep IDs easy to scan on labels and reject typos such as P12, X77 or 1001.
+    // One fixed style keeps IDs easy to scan on labels and rejects typos such as P12, X77 or 1001.
     const string id = normalizeParcelId(value);
-    if (!isTeamParcelId(id) && !isBriefParcelId(id)) {
+    if (!isTeamParcelId(id)) {
         return OpResult::fail("Invalid Parcel ID '" + truncate(id, MAX_ECHO_LEN) +
-                              "': use P + 4-6 digits (e.g. P1001) or P + 6 digits + 2 letters (e.g. P000000AA)");
+                              "': use P + 4 digits (e.g. P1001)");
     }
     return OpResult::success();
 }
@@ -137,12 +133,9 @@ OpResult validateRecipientId(const string& value) {
         return required;
     }
     const string id = normalizeRecipientId(value);
-    const bool teamStyle = matchesIdShape(id, RECIPIENT_ID_TEAM_PREFIX, TEAM_RECIPIENT_MIN_DIGITS,
-                                          TEAM_RECIPIENT_MAX_DIGITS, 0);
-    const bool briefStyle = matchesIdShape(id, string(1, RECIPIENT_ID_PREFIX), BRIEF_ID_DIGITS, BRIEF_ID_DIGITS, 0);
-    if (!teamStyle && !briefStyle) {
+    if (!matchesIdShape(id, RECIPIENT_ID_TEAM_PREFIX, TEAM_RECIPIENT_MIN_DIGITS, TEAM_RECIPIENT_MAX_DIGITS, 0)) {
         return OpResult::fail("Invalid Recipient ID '" + truncate(id, MAX_ECHO_LEN) +
-                              "': use REC + 3-6 digits (e.g. REC001) or R + 6 digits (e.g. R000000)");
+                              "': use REC + 3-6 digits (e.g. REC001)");
     }
     return OpResult::success();
 }
@@ -190,7 +183,7 @@ OpResult validateArrival(const string& value, bool rejectFuture) {
     string iso;
     if (!normalizeDateTimeInput(value, iso)) {
         return OpResult::fail("Invalid Arrival Date/Time '" + truncate(trim(value), MAX_ECHO_LEN) +
-                              "': use 2025-01-04 10:00 or 2025-01-04T10:00:00Z (real UTC time, years 2000-2100)");
+                              "': use 2025-01-04 10:00 (real local time, years 2000-2100)");
     }
     // Typed input cannot be in the future (catches wrong-year typos). Loaders pass rejectFuture = false:
     // restoring saved data must not fail because the machine clock is behind.

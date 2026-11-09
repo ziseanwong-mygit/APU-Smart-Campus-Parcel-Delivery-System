@@ -9,6 +9,26 @@
 
 using namespace std;
 
+// INTEGRATED SYSTEM: Task 1 owns parcels, Task 2 requests and Task 3 resources. When externalOwners is true
+// (main.cpp sets it) this module no longer writes Parcels.csv, ServiceRequests.csv or Resources.csv - it only keeps
+// ParcelActivities.csv - and a manual "record activity" changes the records through their owners.
+bool externalOwners = false;
+#ifdef INTEGRATED_SYSTEM_BUILD
+// Implemented in main.cpp. Applies the three status changes through the owning modules (an empty request /
+// resource ID or status means "no change there"). Returns false with the reason when an owner refuses;
+// then nothing has been changed.
+bool ownerApplyChanges(const string& parcelID, const string& newParcelStatus,
+                       const string& requestID, const string& newRequestStatus,
+                       const string& resourceID, const string& newResourceStatus, string& message);
+// Implemented in main.cpp. Puts the three records back to their previous statuses through the owners.
+// An empty ID or status means "not part of this activity". Returns false with the reason when an owner
+// cannot restore its record safely; then nothing has been changed.
+bool ownerRestoreChanges(const string& parcelID, const string& newParcelStatus, const string& previousParcelStatus,
+                         const string& requestID, const string& newRequestStatus, const string& previousRequestStatus,
+                         const string& resourceID, const string& newResourceStatus, const string& previousResourceStatus,
+                         string& message);
+#endif
+
 // SECTION 1: RECORD STRUCTURES (DATA NODES)
 // Define four core dynamic structs representing the entity records. 
 // Each struct contains pointers to the next node (*next) to construct a custom 
@@ -19,13 +39,13 @@ struct Parcel {
     string parcelID;          
     string recipientID;     
     string recipientName;   
-    string companyID;        
     string deliveryCompany;   
     string parcelType;       
-    string categoryID;        
     string arrivalDateTime;   
     string parcelStatus;      
-    string handlingNotes;     
+    string route;             // Task 1's routing column (Task 4 only carries it)
+    string lastUpdated;       // Task 1's last-update column (Task 4 only carries it)
+    string remarks;           // optional note (Task 1 owns parcels; same field as Task 1's remarks)
     Parcel* next;            
 };
 
@@ -272,6 +292,14 @@ bool validParcelStatus(const string& s) {
            s == "Cancelled" || s == "On Hold";
 }
 
+// Staff/User ID: ST01 to ST30 (team format, shared with Task 2 and the CSV files).
+bool validStaffID(const string& s) {
+    if (s.size() != 4 || s[0] != 'S' || s[1] != 'T') return false;
+    if (s[2] < '0' || s[2] > '9' || s[3] < '0' || s[3] > '9') return false;
+    int number = (s[2] - '0') * 10 + (s[3] - '0');
+    return number >= 1 && number <= 30;
+}
+
 bool validRequestStatus(const string& s) {
     return s == "Pending" || s == "Processing" || s == "Completed" ||
            s == "Cancelled" || s == "Returned";
@@ -347,10 +375,10 @@ bool loadParcels() {
 
         Parcel* p = new Parcel;
         p->parcelID = f[0]; p->recipientID = f[1];
-        p->recipientName = f[2]; p->companyID = f[3];
-        p->deliveryCompany = f[4]; p->parcelType = f[5];
-        p->categoryID = f[6]; p->arrivalDateTime = f[7];
-        p->parcelStatus = f[8]; p->handlingNotes = f[9];
+        p->recipientName = f[2]; p->deliveryCompany = f[3];
+        p->parcelType = f[4]; p->arrivalDateTime = f[5];
+        p->parcelStatus = f[6]; p->route = f[7];
+        p->lastUpdated = f[8]; p->remarks = f[9];
         p->next = NULL;
         appendParcel(p);
     }
@@ -457,18 +485,20 @@ void writeRow(ofstream& file, const string values[], int count) {
 }
 
 void saveParcels() {
+    if (externalOwners) return;   // the owning module writes this file
     ofstream file("Parcels.csv");
-    file << "ParcelID,RecipientID,RecipientName,CompanyID,DeliveryCompany,ParcelType,CategoryID,ArrivalDateTime,ParcelStatus,HandlingNotes\n";
+    file << "ParcelID,RecipientID,RecipientName,DeliveryCompany,ParcelType,ArrivalDateTime,ParcelStatus,Route,LastUpdated,Remarks\n";
     Parcel* p = parcelHead;
     while (p != NULL) {
-        string f[10] = {p->parcelID,p->recipientID,p->recipientName,p->companyID,
-            p->deliveryCompany,p->parcelType,p->categoryID,p->arrivalDateTime,
-            p->parcelStatus,p->handlingNotes};
+        string f[10] = {p->parcelID,p->recipientID,p->recipientName,
+            p->deliveryCompany,p->parcelType,p->arrivalDateTime,
+            p->parcelStatus,p->route,p->lastUpdated,p->remarks};
         writeRow(file, f, 10); p = p->next;
     }
 }
 
 void saveRequests() {
+    if (externalOwners) return;   // the owning module writes this file
     ofstream file("ServiceRequests.csv");
     file << "RequestID,ParcelID,RecipientID,RecipientName,ServiceType,RequestDateTime,RequestStatus,RequestDetails,CreatedByStaffID\n";
     ServiceRequest* r = requestHead;
@@ -481,6 +511,7 @@ void saveRequests() {
 }
 
 void saveResources() {
+    if (externalOwners) return;   // the owning module writes this file
     ofstream file("Resources.csv");
     file << "ResourceID,ResourceType,Location,CurrentStatus,CurrentParcelID,CurrentRequestID,TransactionsHandled\n";
     Resource* r = resourceHead;
@@ -555,6 +586,30 @@ void printActivityTableFooter() {
          << string(11, '-') << "+" << string(26, '-') << "+" << string(21, '-') << "+" << string(10, '-') << "+\n";
 }
 
+// One line per activity: previous -> new status of the parcel, request and resource, in the order they happened.
+string statusChangeText(const Activity* a) {
+    string text;
+    if (!a->newParcelStatus.empty())
+        text += "Parcel " + (a->previousParcelStatus.empty() ? string("-") : a->previousParcelStatus) + " -> " + a->newParcelStatus;
+    if (!a->newRequestStatus.empty())
+        text += string(text.empty() ? "" : "; ") + "Request " + (a->previousRequestStatus.empty() ? string("-") : a->previousRequestStatus) + " -> " + a->newRequestStatus;
+    if (!a->newResourceStatus.empty())
+        text += string(text.empty() ? "" : "; ") + "Resource " + (a->previousResourceStatus.empty() ? string("-") : a->previousResourceStatus) + " -> " + a->newResourceStatus;
+    return text.empty() ? string("(no status change)") : text;
+}
+
+void printStatusTrace(const Activity* first, const string& parcelFilter) {
+    cout << "Processing sequence (oldest first, previous -> new status):\n";
+    int n = 0;
+    const Activity* last = NULL;
+    for (const Activity* a = first; a != NULL; a = a->next) {
+        if (!parcelFilter.empty() && a->parcelID != parcelFilter) continue;
+        cout << "  " << ++n << ". " << a->activityID << "  " << a->activityType << ": " << statusChangeText(a) << "\n";
+        last = a;
+    }
+    if (last != NULL) cout << "Most recent activity: " << last->activityID << " (" << last->activityType << ", " << last->dateTime << ")\n";
+}
+
 // Detailed field view (Option 3): Two-column grid layout
 void displayActivity(const Activity* a) {
     const int fieldWidth = 27;
@@ -618,23 +673,26 @@ void displayRecentActivities() {
     cout << "                               " << shown << " LATEST ACTIVITY RECORDS\n";
     cout << "===========================================================================================\n";
     printActivityTableHeader();
+    Activity* firstShown = a;
     while (a != NULL) {
         printActivityTableRow(a);
         a = a->next;
     }
     printActivityTableFooter();
+    printStatusTrace(firstShown, "");
 }
 
 // MENU OPTION 2: PARCEL ACTIVITY HISTORY BY PARCEL ID
-// Option 2 prompts user with input format hints (format: PXXXX), filters activities 
+// Option 2 prompts user with input format hints (e.g. P1001), filters activities 
 // belonging to that Parcel, displays them in tabular form, and prompts whether to loop or return.
 
 void displayParcelHistory() {
     string id;
     Parcel* p = NULL;
     while (p == NULL) {
-        cout << "Enter Parcel ID (Format: PXXXX, e.g. P1001): ";
+        cout << "Enter Parcel ID (e.g. P1001, x = back): ";
         getline(cin, id);
+        if (!cin || id == "x" || id == "X") return;
         p = findParcel(id);
         if (p == NULL) cout << "Invalid Parcel ID. Please re-enter an existing Parcel ID.\n";
     }
@@ -657,6 +715,7 @@ void displayParcelHistory() {
         a = a->next;
     }
     printActivityTableFooter();
+    printStatusTrace(activityHead, id);
 }
 
 // Loop handler for Option 2
@@ -666,7 +725,7 @@ void menuOption2Handler() {
         displayParcelHistory();
         cout << "\nDo you want to continue to enter another parcel or back to main menu? (1: Continue, 2: Main Menu): ";
         getline(cin, choice);
-        while (choice != "1" && choice != "2") {
+        while (choice != "1" && choice != "2" && cin) {
             cout << "Invalid choice. Please enter 1 to Continue or 2 for Main Menu: ";
             getline(cin, choice);
         }
@@ -681,8 +740,9 @@ void searchActivity() {
     string id;
     Activity* a = NULL;
     while (a == NULL) {
-        cout << "Enter Activity ID (Format: ACTXXXX, e.g. ACT5000): ";
+        cout << "Enter Activity ID (Format: ACTXXXX, e.g. ACT5000, x = back): ";
         getline(cin, id);
+        if (!cin || id == "x" || id == "X") return;
         a = findActivity(id);
         if (a == NULL) cout << "Invalid Activity ID. Please re-enter an existing Activity ID.\n";
     }
@@ -696,7 +756,7 @@ void menuOption3Handler() {
         searchActivity();
         cout << "\nDo you want to continue to enter another activity or back to main menu? (1: Continue, 2: Main Menu): ";
         getline(cin, choice);
-        while (choice != "1" && choice != "2") {
+        while (choice != "1" && choice != "2" && cin) {
             cout << "Invalid choice. Please enter 1 to Continue or 2 for Main Menu: ";
             getline(cin, choice);
         }
@@ -718,8 +778,9 @@ void recordActivity() {
 
     cout << "\n===== RECORD PARCEL ACTIVITY =====\n";
     while (p == NULL) {
-        cout << "Parcel ID (Format: PXXXX, e.g. P1001): ";
+        cout << "Parcel ID (e.g. P1001, x = back): ";
         getline(cin, parcelID);
+        if (!cin || parcelID == "x" || parcelID == "X") return;
         p = findParcel(parcelID);
         if (p == NULL) cout << "Invalid Parcel ID. Please try again.\n";
     }
@@ -731,9 +792,12 @@ void recordActivity() {
     } while (type.empty());
 
     do {
-        cout << "Staff/User ID (Format: SXXX, e.g. S001): "; getline(cin, staffID);
-        if (staffID.empty()) cout << "Staff/User ID cannot be empty. Please re-enter.\n";
-    } while (staffID.empty());
+        cout << "Staff/User ID (ST01-ST30): "; getline(cin, staffID);
+        staffID = trim(staffID);
+        for (size_t i = 0; i < staffID.size(); ++i)
+            if (staffID[i] >= 'a' && staffID[i] <= 'z') staffID[i] = staffID[i] - 'a' + 'A';
+        if (!validStaffID(staffID)) cout << "Invalid Staff/User ID. Enter ST01 to ST30 (e.g. ST04).\n";
+    } while (!validStaffID(staffID));
 
     do {
         cout << "New parcel status: "; getline(cin, newParcelStatus);
@@ -741,7 +805,7 @@ void recordActivity() {
             cout << "Invalid parcel status. Please enter a valid status again.\n";
     } while (!validParcelStatus(newParcelStatus));
 
-    cout << "Request ID (Format: SRXXXX, e.g. SR2001; press Enter if not applicable): ";
+    cout << "Request ID (e.g. REQ2001; press Enter if not applicable): ";
     getline(cin, requestID);
     while (!requestID.empty() &&
            ((req = findRequest(requestID)) == NULL || req->parcelID != parcelID)) {
@@ -758,7 +822,7 @@ void recordActivity() {
         } while (!validRequestStatus(newRequestStatus));
     }
 
-    cout << "Resource ID (Format: RXXXX, e.g. R3001; press Enter if not applicable): ";
+    cout << "Resource ID (e.g. CC01; press Enter if not applicable): ";
     getline(cin, resourceID);
     while (!resourceID.empty() && (res = findResource(resourceID)) == NULL) {
         cout << "Invalid Resource ID. Re-enter Resource ID, or press Enter to skip: ";
@@ -784,6 +848,18 @@ void recordActivity() {
         if (choice != "Y" && choice != "y" && choice != "N" && choice != "n")
             cout << "Invalid input. Please enter Y or N.\n";
     } while (choice != "Y" && choice != "y" && choice != "N" && choice != "n");
+
+#ifdef INTEGRATED_SYSTEM_BUILD
+    {
+        string refused;
+        if (!ownerApplyChanges(parcelID, newParcelStatus, requestID, req ? newRequestStatus : "",
+                               resourceID, res ? newResourceStatus : "", refused)) {
+            cout << "Change refused: " << refused << "\n";
+            cout << "Nothing was changed and no activity was recorded.\n";
+            return;
+        }
+    }
+#endif
 
     Activity* a = new Activity;
     a->activityID = makeActivityID();
@@ -822,7 +898,7 @@ void menuOption4Handler() {
         recordActivity();
         cout << "\nDo you want to continue to enter another record or back to main menu? (1: Continue, 2: Main Menu): ";
         getline(cin, choice);
-        while (choice != "1" && choice != "2") {
+        while (choice != "1" && choice != "2" && cin) {
             cout << "Invalid choice. Please enter 1 to Continue or 2 for Main Menu: ";
             getline(cin, choice);
         }
@@ -844,8 +920,9 @@ void undoActivity() {
     string id;
     Activity* a = NULL;
     while (a == NULL) {
-        cout << "Activity ID to reverse (Format: ACTXXXX, e.g. ACT5000): ";
+        cout << "Activity ID to reverse (Format: ACTXXXX, e.g. ACT5000, x = back): ";
         getline(cin, id);
+        if (!cin || id == "x" || id == "X") return;
         a = findActivity(id);
         if (a == NULL) cout << "Invalid Activity ID. Please re-enter an existing Activity ID.\n";
     }
@@ -865,15 +942,19 @@ void undoActivity() {
         return;
     }
 
-    Parcel* p = findParcel(a->parcelID);
-    if (p == NULL) {
-        cout << "Error: Related parcel no longer exists.\n";
-        return;
-    }
-    if (!validParcelStatus(a->previousParcelStatus) ||
-        p->parcelStatus != a->newParcelStatus) {
-        cout << "Error: Parcel status has changed or previous status is invalid. Undo stopped.\n";
-        return;
+    // An activity may involve only a resource (no parcel status change): then there is no parcel to check.
+    Parcel* p = NULL;
+    if (!a->parcelID.empty() && !a->newParcelStatus.empty()) {
+        p = findParcel(a->parcelID);
+        if (p == NULL) {
+            cout << "Error: Related parcel no longer exists.\n";
+            return;
+        }
+        if (!validParcelStatus(a->previousParcelStatus) ||
+            p->parcelStatus != a->newParcelStatus) {
+            cout << "Error: Parcel status has changed or previous status is invalid. Undo stopped.\n";
+            return;
+        }
     }
 
     ServiceRequest* req = NULL;
@@ -898,8 +979,21 @@ void undoActivity() {
         }
     }
 
+#ifdef INTEGRATED_SYSTEM_BUILD
+    {
+        string refused;
+        if (!ownerRestoreChanges(p != NULL ? a->parcelID : "", a->newParcelStatus, a->previousParcelStatus,
+                                 a->requestID, a->newRequestStatus, a->previousRequestStatus,
+                                 a->resourceID, a->newResourceStatus, a->previousResourceStatus, refused)) {
+            cout << "Undo refused: " << refused << "\n";
+            cout << "Nothing was changed.\n";
+            return;
+        }
+    }
+#endif
+
     // Rollback entity states to previous values
-    p->parcelStatus = a->previousParcelStatus;
+    if (p != NULL) p->parcelStatus = a->previousParcelStatus;
     if (req != NULL) req->requestStatus = a->previousRequestStatus;
     if (res != NULL) res->currentStatus = a->previousResourceStatus;
 
@@ -933,7 +1027,7 @@ void undoActivity() {
     cout << "Activity successfully reversed and reversal audit record created.\n";
     cout << "Original activity: " << a->activityID << "\n";
     cout << "Reversal activity: " << reversal->activityID << "\n";
-    cout << "Restored parcel status: " << p->parcelStatus << "\n";
+    if (p != NULL) cout << "Restored parcel status: " << p->parcelStatus << "\n";
     if (req != NULL) cout << "Restored request status: " << req->requestStatus << "\n";
     if (res != NULL) cout << "Restored resource status: " << res->currentStatus << "\n";
 }
@@ -945,7 +1039,7 @@ void menuOption5Handler() {
         undoActivity();
         cout << "\nDo you want to continue to settle another activity or back to main menu? (1: Continue, 2: Main Menu): ";
         getline(cin, choice);
-        while (choice != "1" && choice != "2") {
+        while (choice != "1" && choice != "2" && cin) {
             cout << "Invalid choice. Please enter 1 to Continue or 2 for Main Menu: ";
             getline(cin, choice);
         }
@@ -1046,6 +1140,7 @@ int main() {
         bool validChoice = false;
         while (!validChoice) {
             getline(cin, input);
+            if (!cin) { choice = 0; break; }   // input ended: save and exit
             stringstream ss(input);
             if ((ss >> choice) && ss.eof() && choice >= 0 && choice <= 6) {
                 validChoice = true;

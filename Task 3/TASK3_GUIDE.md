@@ -93,7 +93,7 @@ Option 2 in the menu shows the array `front index` and `rear index`, so you can 
 | Resource becomes unavailable during processing | `updateStatus` (Occupied → Unavailable/Maintenance) | Parcel is **automatically moved** to another suitable resource, or a warning is shown if none is free |
 | Invalid Resource ID | every function that takes an ID | "Invalid Resource ID: ZZ99 does not exist." |
 | Selecting an unavailable resource | `assignToChosen` | "Cannot select CC01: it is currently Occupied." |
-| Duplicate active assignment | `validateJob` | "parcel P000001AA is already being handled by CC01" (same check for request ID) |
+| Duplicate active assignment | `validateJob` | "parcel P1001 is already being handled by CC01" (same check for request ID) |
 | Invalid release | `releaseResource` | "Invalid release: DP01 is Available and is not handling any parcel." |
 | Invalid update | `updateStatus` | same status again; setting "Occupied" without a parcel is refused |
 | Extra: queue full / empty | `registerResource`, `assignAutomatic` | "maximum of 20 resources reached (circular queue is full)" |
@@ -132,23 +132,24 @@ Option 2 in the menu shows the array `front index` and `rear index`, so you can 
 **Solution:** `updateStatus` saves the parcel/request, clears the resource, then calls the same `assignAutomatic` to move the job. Re-using the function means the duplicate check and type rule are applied again automatically.
 
 ## 9. Integration points with other tasks
-Marked with `// INTEGRATION:` comments in `ResourceManager.cpp`:
-- **Task 1**: confirm the parcel ID is registered before assigning; mark the parcel completed on release.
-- **Task 2**: the next request chosen by the priority queue is passed into `assignAutomatic(parcelId, requestId, serviceType)`.
-- **Task 4**: record a "Resource Assignment" activity inside `giveJob`.
-- **Team dataset**: the integration `main.cpp` reads `Resources.csv`, registers each resource, restores its status, and calls `setTransactionsHandled` to restore its transaction count.
+How Task 3 works inside the integrated system (`main.cpp`):
+- **Task 1 / Task 2 check the job first.** `validateJob` calls `externalJobCheck` (defined in `main.cpp`). It refuses a parcel that is not registered in Task 1 or is already finished, and a request that does not exist in Task 2, belongs to another parcel, or is not Pending or Processing.
+- **Task 2 uses Task 3 to dispatch.** Starting a request assigns a resource (`assignAutomatic` or `assignToChosen`); completing, returning or cancelling it releases the resource.
+- **Task 3's own menu updates the others.** When the Task 3 menu returns, `main.cpp` compares the resources before and after. Task 2 requests are completed, re-pointed or warned about, and every change is logged to Task 4 with a Staff ID.
+- **Task 1 closing a parcel frees the resource.** If a parcel becomes Collected, Returned, Missing or Cancelled in Task 1, the request is closed and the resource is released here.
+- **Task 4 undo** puts a resource back through `ResourceManager::restoreStatus`, together with the parcel and request.
+- **Resources.csv belongs to Task 3.** `loadFromCSV` registers each resource, restores its status and transaction count; `saveToCSV` writes it back. No other module writes this file.
 
 ## 10. Build & run
-- **Your branch (ZH)**: open `ParcelSystem.sln` in Visual Studio and press F5. No CSV here, so press **11** for sample data.
-- **Team system (Testing branch)**: run the team build, choose **3** in the main menu. `Resources.csv` is loaded automatically. Option **11** refuses because resources already exist; that is on purpose, so fake data never mixes with the real dataset.
+Build the whole system from the repository folder with one command, for example `cl /EHsc /std:c++17 main.cpp`, then run `main.exe` and choose **3** in the main menu. `Resources.csv` is loaded automatically. Option **11** refuses because resources already exist; that is on purpose, so fake data never mixes with the real dataset.
 
-## 11. Suggested demo order (≈5 min, Testing branch with Resources.csv)
-Loaded state: CC01, CC02 Available; CC03 Occupied; 10/20 in the queue.
-1. **2** display → point out front/rear index and the statuses loaded from the CSV
-2. **3** assign 2 collection parcels (e.g. P001020AA, P001021AA, service 1) → **2** show they went to CC01, then CC02, and moved to the rear (round-robin)
-3. **3** a 3rd collection parcel → "no suitable resource available" (CC03 is already occupied)
-4. **3** same parcel again → duplicate assignment error
-5. **4** choose an occupied counter → "cannot select" error
-6. **5** release CC01 → its transaction count goes up by 1 (4 → 5 with the team dataset)
-7. **6** set an occupied counter to Maintenance → parcel moved automatically
-8. **10** report → current assignments + utilisation %
+## 11. Suggested demo order (about 5 min, with the team Resources.csv)
+Loaded state: CC01 and CC02 Available; CC03 Occupied; 10 of 20 places used in the queue.
+1. **2** display: point out the front and rear index and the statuses loaded from the CSV.
+2. **3** assign two collection parcels (for example P1001 and P1016, service 1). **2** shows they went to CC01, then CC02, and moved to the rear (round-robin).
+3. **3** a third collection parcel (P1017): "No suitable resource available" (CC03 is already occupied).
+4. **3** P1001 again: duplicate assignment error. **3** P9999: "not registered in Task 1".
+5. **4** choose an occupied counter: "cannot select" error.
+6. **5** release CC01: its transaction count goes up by 1 (4 to 5 with the team dataset).
+7. **6** set an occupied counter to Maintenance: its parcel is moved automatically.
+8. **10** report: current assignments and utilisation percentage.

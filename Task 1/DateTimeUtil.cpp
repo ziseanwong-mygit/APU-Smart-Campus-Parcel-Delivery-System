@@ -43,12 +43,13 @@ bool readDigits(const string& s, size_t pos, size_t len, int& out) {
     return true;
 }
 
-// Thread-safe, portable UTC conversion: MSVC has gmtime_s, other compilers have gmtime_r.
+// Thread-safe, portable local-time conversion (MSVC has localtime_s, other compilers have localtime_r).
+// The team files all use local time, so "now" must be local too (it is compared with arrival times).
 bool toUtcTm(time_t t, tm& out) {
 #ifdef _WIN32
-    return gmtime_s(&out, &t) == 0;
+    return localtime_s(&out, &t) == 0;
 #else
-    return gmtime_r(&t, &out) != nullptr;
+    return localtime_r(&t, &out) != nullptr;
 #endif
 }
 

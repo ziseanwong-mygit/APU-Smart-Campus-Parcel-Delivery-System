@@ -49,8 +49,9 @@ struct ServiceRequestRecord {
 
 struct RequestNodeType { ServiceRequestRecord info; RequestNodeType* link; };
 struct ParcelNodeType {
-    string parcelID, recipientID, recipientName, companyID, deliveryCompany;
-    string parcelType, categoryID, arrivalDateTime, parcelStatus, handlingNotes;
+    string parcelID, recipientID, recipientName, deliveryCompany;
+    string parcelType, arrivalDateTime, parcelStatus, remarks;
+    string route, lastUpdated;   // Task 1's routing / last-update columns: Task 2 only carries them
     ParcelNodeType* link;
 };
 struct Task2Result { bool ok; string message; };
@@ -89,7 +90,7 @@ inline bool sameRecipientID(const string& a, const string& b) {
 }
 inline bool isValidParcelIDFormat(const string& id) {
     string u = toUpperStr(trimStr(id));
-    if (u.size() != 5 || u[0] != 'P') return false;
+    if (u.size() != 5 || u[0] != 'P') return false;   // P + exactly 4 digits
     for (size_t i = 1; i < u.size(); ++i) {
         if (!isDigitCharT2(u[i])) return false;
     }
@@ -101,6 +102,7 @@ inline bool isValidServiceType(const string& s) {
 }
 inline bool isValidStaffID(const string& staffID) {
     string id = toUpperStr(trimStr(staffID));
+    // Team format: ST + 2 digits, ST01 to ST30 (same as the CSV files and Task 4).
     if (id.size() != 4 || id[0] != 'S' || id[1] != 'T' ||
         !isDigitCharT2(id[2]) || !isDigitCharT2(id[3])) return false;
     int number = (id[2] - '0') * 10 + (id[3] - '0');

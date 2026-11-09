@@ -77,7 +77,11 @@ OpResult ParcelService::registerParcel(const NewParcelInput& in, const Parcel*& 
     if (!valid.ok) {
         return valid;
     }
-    const string id = isBlank(in.parcelId) ? generateParcelId() : normalizeParcelId(in.parcelId);   // 2
+    const bool autoId = isBlank(in.parcelId);
+    const string id = autoId ? generateParcelId() : normalizeParcelId(in.parcelId);   // 2
+    if (autoId && m_nextIdNumber > LAST_PARCEL_NUMBER) {
+        return OpResult::fail("Parcel ID range exhausted: P9999 is the last four-digit Parcel ID");
+    }
     const string recipientId = normalizeRecipientId(in.recipientId);
     const string name = normalizeName(in.recipientName);
     if (m_registry.find(id) != nullptr) {                                        // 3
@@ -146,7 +150,7 @@ string ParcelService::generateParcelId() {
 
 void ParcelService::noteIdUsed(const string& id) {
     // A team-style ID at or above the counter moves it past that number, so the next generated ID
-    // is "highest team-style number + 1". Brief-style IDs (P000001AA) have no number and change nothing.
+    // is "highest number + 1".
     long number = 0;
     if (extractParcelNumber(id, number) && number >= m_nextIdNumber) {
         m_nextIdNumber = number + 1;

@@ -25,7 +25,8 @@ public:
 
     // ---------- 1. Register and maintain resources ----------
     // Creates a new resource with an auto-generated unique ID (e.g. CC03).
-    OpResult registerResource(ResourceType type, const string& location);
+    // 'presetId' is used when loading saved data (Resources.csv): the resource keeps its saved ID.
+    OpResult registerResource(ResourceType type, const string& location, const string& presetId = "");
     // Changes the location of a resource.
     OpResult updateLocation(const string& resourceId, const string& newLocation);
     // Deletes a resource (not allowed while it is handling a parcel).
@@ -43,6 +44,14 @@ public:
     // ---------- 4. Update resource status ----------
     OpResult updateStatus(const string& resourceId, ResourceStatus newStatus);
 
+    // ---------- Undo support (Task 4) ----------
+    // Puts a resource back in a status it had before (the change being undone was legal). The resource must
+    // have the status `expectedNow`. Occupied <-> Available restores the job (parcelId / requestId / service) and
+    // does not count as a finished transaction; a release that is undone takes its transaction back.
+    // Moves that involved another resource (a job that was moved away) are refused. apply = false only checks.
+    OpResult restoreStatus(const string& resourceId, ResourceStatus expectedNow, ResourceStatus previous,
+                           const string& parcelId, const string& requestId, ServiceType service, bool apply);
+
     // ---------- Search ----------
     Resource* findById(const string& resourceId);
     Resource* findByParcel(const string& parcelId);
@@ -54,6 +63,21 @@ public:
 
     // Restores a resource's transaction count when loading saved data (e.g. Resources.csv).
     OpResult setTransactionsHandled(const string& resourceId, int count);
+
+    // ---------- Resources.csv (Task 3 owns this file) ----------
+    // For a resource that is Occupied in the file, Task 3 needs the service of its request. The caller can
+    // supply that (Task 2 knows it); without a lookup the service is derived from the resource type.
+    typedef ServiceType (*ServiceLookup)(const string& requestId, ResourceType type);
+
+    // Replaces the current resources with the ones in the file (columns: ResourceID, ResourceType, Location,
+    // CurrentStatus, CurrentParcelID, CurrentRequestID, TransactionsHandled). Every row goes through the normal
+    // registration / assignment rules; rows that break a rule are skipped and counted in the message.
+    // A missing file is success with no resources.
+    OpResult loadFromCSV(const string& path, ServiceLookup lookup = nullptr);
+    // Writes every resource, in queue (round-robin) order, to the file. Fails with a message if it cannot.
+    OpResult saveToCSV(const string& path) const;
+    // Removes every resource (the circular queue becomes empty and the ID numbers start again).
+    void clearAll();
 
     // Adds a few ready-made resources for demonstration. Only works when no resources exist yet.
     OpResult loadSampleResources();
@@ -72,7 +96,7 @@ private:
 // Small helpers (also used by the menu).
 string toUpperText(const string& text);
 string trimText(const string& text);
-// Parcel ID format agreed by the team: 'P' + 6 digits + 2 uppercase letters, e.g. P000123AB.
+// Parcel ID format agreed by the team: 'P' + 4 digits, e.g. P1001.
 bool isValidParcelId(const string& parcelId);
 
 }  // namespace task3
