@@ -340,6 +340,9 @@ void saveTask3Resources() {
 struct Task3Snapshot {
     string ids[task3::MAX_RESOURCES];
     int    done[task3::MAX_RESOURCES];
+    task3::ResourceStatus status[task3::MAX_RESOURCES];
+    string parcel[task3::MAX_RESOURCES];
+    string request[task3::MAX_RESOURCES];
     int    count;
 };
 
@@ -349,6 +352,9 @@ void snapshotTask3(Task3Snapshot& snap) {
     for (int i = 0; i < queue.size() && snap.count < task3::MAX_RESOURCES; ++i) {
         snap.ids[snap.count]  = queue.at(i)->resourceId;
         snap.done[snap.count] = queue.at(i)->transactionsHandled;
+        snap.status[snap.count]  = queue.at(i)->status;
+        snap.parcel[snap.count]  = queue.at(i)->currentParcelId;
+        snap.request[snap.count] = queue.at(i)->currentRequestId;
         ++snap.count;
     }
 }
@@ -590,10 +596,137 @@ void syncTask2RecordActivity(const string& parcelID,
 
 namespace integration {
 
+// ---- Task 4 owns the activity history. Changes made inside the Task 1 and Task 3 menus are logged here by
+// comparing the records before and after the menu (those menus do not know about Task 4).
+string askStaffForLog(const char* what) {
+    string staff;
+    while (true) {
+        if (!task2::promptLine(string("  Staff ID for the ") + what + " (ST01-ST30): ", staff)) return "ST01";
+        staff = task2::toUpperStr(task2::trimStr(staff));
+        if (task2::isValidStaffID(staff)) return staff;
+        cout << "  [ERROR] Invalid Staff ID. Enter ST01 to ST30.\n";
+    }
+}
+
+struct Task1Snapshot {
+    string* ids;
+    string* status;
+    int count;
+    Task1Snapshot() : ids(NULL), status(NULL), count(0) {}
+    ~Task1Snapshot() { delete[] ids; delete[] status; }
+private:
+    Task1Snapshot(const Task1Snapshot&);
+    Task1Snapshot& operator=(const Task1Snapshot&);
+};
+
+void snapshotTask1(Task1Snapshot& snap) {
+    task1::ParcelList all = task1::sharedParcelService().allParcels();
+    snap.count = all.count;
+    snap.ids = new string[all.count];
+    snap.status = new string[all.count];
+    for (int i = 0; i < all.count; ++i) {
+        snap.ids[i] = all.items[i]->parcelId;
+        snap.status[i] = task1::toDisplay(all.items[i]->status);
+    }
+}
+
+int indexInSnapshot(const Task1Snapshot& snap, const string& id) {
+    for (int i = 0; i < snap.count; ++i) {
+        if (snap.ids[i] == id) return i;
+    }
+    return -1;
+}
+
+void logTask1Changes(const Task1Snapshot& before) {
+    task1::ParcelList after = task1::sharedParcelService().allParcels();
+    int changes = 0;
+    for (int i = 0; i < after.count; ++i) {
+        int b = indexInSnapshot(before, after.items[i]->parcelId);
+        if (b < 0 || before.status[b] != task1::toDisplay(after.items[i]->status)) ++changes;
+    }
+    for (int i = 0; i < before.count; ++i) {
+        if (task1::sharedParcelService().findById(before.ids[i]) == NULL) ++changes;
+    }
+    if (changes == 0) return;
+    string staff = askStaffForLog("changes just made in Task 1");
+    for (int i = 0; i < after.count; ++i) {
+        const task1::Parcel& p = *after.items[i];
+        string now = task1::toDisplay(p.status);
+        int b = indexInSnapshot(before, p.parcelId);
+        if (b < 0) {
+            task2::syncTask2RecordActivity(p.parcelId, "", "", "Parcel Registration", staff,
+                "", now, "", "", "", "", "New parcel registered at delivery centre", false);
+        } else if (before.status[b] != now) {
+            task2::syncTask2RecordActivity(p.parcelId, "", "", "Status Change", staff,
+                before.status[b], now, "", "", "", "", "Parcel status changed in Task 1", true);
+        }
+    }
+    for (int i = 0; i < before.count; ++i) {
+        if (task1::sharedParcelService().findById(before.ids[i]) == NULL) {
+            task2::syncTask2RecordActivity(before.ids[i], "", "", "Parcel Removal", staff,
+                before.status[i], "", "", "", "", "", "Parcel record removed in Task 1", false);
+        }
+    }
+}
+
+int indexInTask3Snapshot(const Task3Snapshot& snap, const string& id) {
+    for (int i = 0; i < snap.count; ++i) {
+        if (snap.ids[i] == id) return i;
+    }
+    return -1;
+}
+
+void logTask3Changes(const Task3Snapshot& before) {
+    const task3::ResourceCircularQueue& queue = g_task3Manager.getQueue();
+    // A release whose request Task 2 just completed is already logged by Task 2: skip it here.
+    int changes = 0;
+    for (int i = 0; i < queue.size(); ++i) {
+        const task3::Resource* r = queue.at(i);
+        int b = indexInTask3Snapshot(before, r->resourceId);
+        if (b < 0 || before.status[b] != r->status || before.parcel[b] != r->currentParcelId) ++changes;
+    }
+    for (int i = 0; i < before.count; ++i) {
+        if (g_task3Manager.findById(before.ids[i]) == NULL) ++changes;
+    }
+    if (changes == 0) return;
+    string staff = askStaffForLog("changes just made in Task 3");
+    for (int i = 0; i < queue.size(); ++i) {
+        const task3::Resource* r = queue.at(i);
+        int b = indexInTask3Snapshot(before, r->resourceId);
+        if (b < 0) {
+            task2::syncTask2RecordActivity("", "", r->resourceId, "Resource Registration", staff,
+                "", "", "", "", "", task3::toText(r->status), "Resource " + r->resourceId + " registered in Task 3", false);
+            continue;
+        }
+        if (before.status[b] == r->status && before.parcel[b] == r->currentParcelId) continue;
+        bool occupied = r->status == task3::ResourceStatus::Occupied;
+        string parcel  = occupied ? r->currentParcelId  : before.parcel[b];
+        string request = occupied ? r->currentRequestId : before.request[b];
+        if (!occupied && !request.empty()) {
+            task2::ServiceRequestRecord* req = g_task2Manager.findRequestById(request);
+            if (req != NULL && req->requestStatus == "Completed") continue;   // Task 2 logged it
+        }
+        task2::syncTask2RecordActivity(parcel, request, r->resourceId,
+            occupied ? "Resource Assignment" : "Status Change", staff, "", "", "", "",
+            task3::toText(before.status[b]), task3::toText(r->status),
+            "Resource " + r->resourceId + ": " + task3::toText(before.status[b]) + " -> " + task3::toText(r->status) +
+                (parcel.empty() ? string("") : " (parcel " + parcel + ")"), true);
+    }
+    for (int i = 0; i < before.count; ++i) {
+        if (g_task3Manager.findById(before.ids[i]) == NULL) {
+            task2::syncTask2RecordActivity("", "", before.ids[i], "Resource Removal", staff,
+                "", "", "", "", task3::toText(before.status[i]), "", "Resource " + before.ids[i] + " removed in Task 3", false);
+        }
+    }
+}
+
 // Option 1 of the main menu: the real Task 1 menu, working on the shared Task 1 service (it loads
 // Parcels.csv on entry and saves on every change). Afterwards the other modules are refreshed from it.
 void runIntegratedTask1Bridge() {
+    Task1Snapshot before;
+    snapshotTask1(before);
     task1::runTask1Module();
+    logTask1Changes(before);
     afterParcelOwnerChanged();
 }
 
@@ -708,6 +841,7 @@ int main(int argc, char* argv[]) {
                     task3::runTask3Module(g_task3Manager);
                     reconcileTask2WithTask3(before);
                     saveTask3Resources();
+                    logTask3Changes(before);
                 }
                 break;
             case 4:

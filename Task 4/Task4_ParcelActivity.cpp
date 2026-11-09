@@ -634,14 +634,14 @@ void displayRecentActivities() {
 }
 
 // MENU OPTION 2: PARCEL ACTIVITY HISTORY BY PARCEL ID
-// Option 2 prompts user with input format hints (format: PXXXX), filters activities 
+// Option 2 prompts user with input format hints (e.g. P1001), filters activities 
 // belonging to that Parcel, displays them in tabular form, and prompts whether to loop or return.
 
 void displayParcelHistory() {
     string id;
     Parcel* p = NULL;
     while (p == NULL) {
-        cout << "Enter Parcel ID (Format: PXXXX, e.g. P1001): ";
+        cout << "Enter Parcel ID (e.g. P1001): ";
         getline(cin, id);
         p = findParcel(id);
         if (p == NULL) cout << "Invalid Parcel ID. Please re-enter an existing Parcel ID.\n";
@@ -726,7 +726,7 @@ void recordActivity() {
 
     cout << "\n===== RECORD PARCEL ACTIVITY =====\n";
     while (p == NULL) {
-        cout << "Parcel ID (Format: PXXXX, e.g. P1001): ";
+        cout << "Parcel ID (e.g. P1001): ";
         getline(cin, parcelID);
         p = findParcel(parcelID);
         if (p == NULL) cout << "Invalid Parcel ID. Please try again.\n";
@@ -752,7 +752,7 @@ void recordActivity() {
             cout << "Invalid parcel status. Please enter a valid status again.\n";
     } while (!validParcelStatus(newParcelStatus));
 
-    cout << "Request ID (Format: SRXXXX, e.g. SR2001; press Enter if not applicable): ";
+    cout << "Request ID (e.g. REQ2001; press Enter if not applicable): ";
     getline(cin, requestID);
     while (!requestID.empty() &&
            ((req = findRequest(requestID)) == NULL || req->parcelID != parcelID)) {
@@ -769,7 +769,7 @@ void recordActivity() {
         } while (!validRequestStatus(newRequestStatus));
     }
 
-    cout << "Resource ID (Format: RXXXX, e.g. R3001; press Enter if not applicable): ";
+    cout << "Resource ID (e.g. CC01; press Enter if not applicable): ";
     getline(cin, resourceID);
     while (!resourceID.empty() && (res = findResource(resourceID)) == NULL) {
         cout << "Invalid Resource ID. Re-enter Resource ID, or press Enter to skip: ";
