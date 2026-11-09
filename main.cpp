@@ -73,7 +73,6 @@ static ParcelBST                    g_task5Tree;
 static bool                         g_task4Loaded = false;
 
 // One team-wide ID format (P1001 / REC001), so IDs are only trimmed and upper-cased here.
-// Nothing is invented: an invalid ID stays invalid and is rejected by the validators downstream.
 string toCanonicalParcelID(const string& rawID) {
     return task2::toUpperStr(task2::trimStr(rawID));
 }

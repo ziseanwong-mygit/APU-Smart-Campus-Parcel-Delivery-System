@@ -88,29 +88,30 @@ static void showCreateRequest(ServiceRequestManager& manager) {
          << "Recipient Name  : " << parcel->recipientName << "\n"
          << "Parcel Type     : " << parcel->parcelType << "\n"
          << "Parcel Status   : " << parcel->parcelStatus << "\n";
-// Validate Recipient ID immediately
-while (true) {
-    if (!promptLine("Enter Recipient ID to verify (Enter = use registered ID): ", recipientID))
-        return;
+         
+    // Validate Recipient ID immediately
+    while (true) {
+        if (!promptLine("Enter Recipient ID to verify (Enter = use registered ID): ", recipientID))
+            return;
 
-    // If staff presses Enter, use the registered Recipient ID
-    if (recipientID.empty()) {
-        recipientID = parcel->recipientID;
-        cout << "[SUCCESS] Using registered Recipient ID: "
-             << recipientID << "\n";
-        break;
+        // If staff presses Enter, use the registered Recipient ID
+        if (recipientID.empty()) {
+            recipientID = parcel->recipientID;
+            cout << "[SUCCESS] Using registered Recipient ID: "
+                << recipientID << "\n";
+            break;
+        }
+
+        // Compare entered Recipient ID with the registered Recipient ID
+        if (sameRecipientID(recipientID, parcel->recipientID)) {
+            cout << "[SUCCESS] Recipient ID verified successfully.\n";
+            break;
+        }
+
+        // Incorrect Recipient ID
+        cout << "\n[ERROR] Recipient ID does not match the registered parcel!\n";
+        cout << "Please enter the correct Recipient ID.\n\n";
     }
-
-    // Compare entered Recipient ID with the registered Recipient ID
-    if (sameRecipientID(recipientID, parcel->recipientID)) {
-        cout << "[SUCCESS] Recipient ID verified successfully.\n";
-        break;
-    }
-
-    // Incorrect Recipient ID
-    cout << "\n[ERROR] Recipient ID does not match the registered parcel!\n";
-    cout << "Please enter the correct Recipient ID.\n\n";
-}
 
     cout << "\n-----------------------------"
          << "\n    SELECT SERVICE TYPE\n"
@@ -123,9 +124,9 @@ while (true) {
     cout << "\n------------------------"
          << "\n    SELECT URGENCY\n"
          << "------------------------\n"
-         << "1. Emergency / Urgent\n"
-         << "2. Scheduled / Retry\n"
-         << "3. Normal / Standard\n";
+         << "1. Urgent\n"
+         << "2. Scheduled \n"
+         << "3. Standard\n";
     int urgencyChoice=3;
     if (!promptNumber("Urgency (1-3): ",1,3,urgencyChoice)) return;
     if (!promptLine("\nRequest Details (optional): ",details)) return;
@@ -174,13 +175,11 @@ static void updateServiceRequest(ServiceRequestManager& manager) {
 
     // Keep asking until a valid Request ID is entered or staff exits
     while (true) {
-
         if (!promptLine(
                 "\nEnter Request ID to update (0 to return to Main Menu): ",
                 requestID))
             return;
 
-        // Allow staff to return to the main menu
         if (requestID == "0") {
             cout << "\nReturning to Main Menu...\n";
             return;
@@ -188,10 +187,8 @@ static void updateServiceRequest(ServiceRequestManager& manager) {
 
         // Rebuild active structures before searching
         manager.rebuildActiveStructures();
-
         // Search for the Request ID
         request = manager.findRequestById(requestID);
-
         // If Request ID does not exist, ask again
         if (request == NULL) {
             cout << "\n[ERROR] Request ID not found.\n";
@@ -203,39 +200,30 @@ static void updateServiceRequest(ServiceRequestManager& manager) {
         break;
     }
 
-    // Display the selected request details
     manager.displayRequestDetails(*request);
 
     // Handle Pending requests
     if (request->requestStatus == "Pending") {
-
         cout << "\nAVAILABLE ACTIONS\n"
              << "  1. Process Request\n"
              << "  2. Cancel Request\n"
              << "  0. Back\n";
-
         int action = 0;
 
         if (!promptNumber("Select action (0-2): ", 0, 2, action) || action == 0)
             return;
 
         if (action == 1) {
-
             string staff;
-
             if (!promptStaffID(staff))
                 return;
-
             Task2Result result =
                 manager.startProcessingRequest(requestID, staff);
-
             cout << (result.ok ? "[SUCCESS] " : "[ERROR] ")
                  << result.message << "\n";
 
         } else {
-
             string reason, staff;
-
             if (!promptLine("Cancellation reason (required): ", reason)
                 || !promptStaffID(staff))
                 return;
@@ -250,7 +238,6 @@ static void updateServiceRequest(ServiceRequestManager& manager) {
 
     // Handle Processing requests
     else if (request->requestStatus == "Processing") {
-
         cout << "\nAVAILABLE ACTIONS\n"
              << "  1. Complete Request\n"
              << "  2. Return Request\n"
@@ -258,16 +245,12 @@ static void updateServiceRequest(ServiceRequestManager& manager) {
              << "  0. Back\n";
 
         int action = 0;
-
         if (!promptNumber("Select action (0-3): ", 0, 3, action) || action == 0)
             return;
 
         string staff;
-
         if (action == 1) {
-
             string verifyID, note;
-
             if (request->serviceType == "Recipient Collection") {
                 if (!promptLine("Verify Recipient ID (required): ", verifyID))
                     return;
@@ -285,9 +268,7 @@ static void updateServiceRequest(ServiceRequestManager& manager) {
         }
 
         else if (action == 2) {
-
             string reason;
-
             if (!promptLine("Return reason (required): ", reason)
                 || !promptStaffID(staff))
                 return;
@@ -300,9 +281,7 @@ static void updateServiceRequest(ServiceRequestManager& manager) {
         }
 
         else if (action == 3) {
-
             string reason;
-
             if (!promptLine("Cancellation reason (required): ", reason)
                 || !promptStaffID(staff))
                 return;
@@ -355,14 +334,3 @@ void runTask2Menu(ServiceRequestManager& manager) {
 
 } // namespace task2
 
-#ifndef INTEGRATED_SYSTEM_BUILD
-int main() {
-    task2::ServiceRequestManager manager;
-    if (!manager.loadFromCSV("Parcels.csv","ServiceRequests.csv")) {
-        cout << "[ERROR] Could not load Parcels.csv / ServiceRequests.csv.\n";
-        return 1;
-    }
-    task2::runTask2Menu(manager);
-    return 0;
-}
-#endif

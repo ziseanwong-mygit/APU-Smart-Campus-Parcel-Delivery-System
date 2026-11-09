@@ -8,7 +8,6 @@
 #include <iomanip>
 #include <string>
 #include <ctime>
-#include <cstdlib>
 
 using namespace std;
 
@@ -31,20 +30,23 @@ struct ServiceRequestRecord {
     string recipientID;
     string recipientName;
     string serviceType;
-    string urgencyType;
     string requestDateTime;
     string requestStatus;
     string requestDetails;
-    string returnReason;
-    string cancelReason;
     string createdByStaffID;
+    string urgencyType;
+    string resolutionReason;
     string assignedResourceID;
+
+    // Runtime-only fields
     int priorityScore;
     int arrivalSeq;
     bool carryOver;
 
     ServiceRequestRecord()
-        : priorityScore(0), arrivalSeq(0), carryOver(false) {}
+        : priorityScore(0),
+          arrivalSeq(0),
+          carryOver(false) {}
 };
 
 struct RequestNodeType { ServiceRequestRecord info; RequestNodeType* link; };

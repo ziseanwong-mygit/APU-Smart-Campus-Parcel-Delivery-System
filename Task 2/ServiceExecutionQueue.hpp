@@ -1,9 +1,5 @@
-// =============================================================================
-// FILE: Task 2/ServiceExecutionQueue.hpp
 // TASK 2: Normal Active FIFO Queue and Service Request Manager
-// Master request records are authoritative. Both active queues contain Pending
-// requests only; Processing and historical requests remain in the master list.
-// =============================================================================
+
 #ifndef SERVICE_EXECUTION_QUEUE_HPP
 #define SERVICE_EXECUTION_QUEUE_HPP
 
@@ -30,15 +26,6 @@ void syncTask2RecordActivity(const string& parcelID, const string& requestID,
                              const string& newReqStatus, const string& prevResStatus,
                              const string& newResStatus, const string& description,
                              bool reversible);
-
-#ifndef INTEGRATED_SYSTEM_BUILD
-inline string syncTask2AssignResource(const string&, const string&, const string&, string& n) { n = ""; return ""; }
-inline bool syncTask2ReleaseResource(const string&, const string&, string&, string&) { return false; }
-inline void syncTask2UpdateParcel(const string&, const string&, const string&) {}
-inline void syncTask2RecordActivity(const string&, const string&, const string&, const string&, const string&,
-                                    const string&, const string&, const string&, const string&, const string&,
-                                    const string&, const string&, bool) {}
-#endif
 
 inline string csvEscape(const string& value) {
     if (value.find(',') == string::npos && value.find('"') == string::npos &&
@@ -67,9 +54,7 @@ inline void parseCSV(const string& line, string fields[], int maxFields, int& co
     if (count < maxFields) fields[count++] = current;
 }
 
-// =============================================================================
-// NORMAL ACTIVE QUEUE: Singly linked FIFO, containing Pending requests below 45.
-// =============================================================================
+// NORMAL ACTIVE QUEUE: Singly linked FIFO, containing Pending requests score below 45.
 struct QueueNodeType { ServiceRequestRecord info; QueueNodeType* link; };
 
 class ServiceExecutionQueue {
@@ -134,9 +119,7 @@ public:
     }
 };
 
-// =============================================================================
 // SERVICE REQUEST MANAGER
-// =============================================================================
 class ServiceRequestManager {
 private:
     ServicePriorityQueue pendingPQ;
@@ -204,8 +187,13 @@ private:
                  << " | " << setw(20) << fitCol(r.recipientName, 19) << " | "
                  << setw(21) << fitCol(r.serviceType, 20) << " | " << setw(11) << r.requestStatus
                  << " | " << setw(17) << r.requestDateTime << " | "
-                 << fitCol(r.requestStatus == "Returned" ? r.returnReason :
-                            (r.requestStatus == "Cancelled" ? r.cancelReason : r.requestDetails), 28) << " |\n";
+                 << fitCol(
+                        (r.requestStatus == "Returned" || r.requestStatus == "Cancelled")
+                            ? r.resolutionReason
+                            : r.requestDetails,
+                        28
+                    )
+                 << " |\n";
             ++shown;
         }
     }
@@ -235,6 +223,7 @@ public:
         tail = NULL; parcelTail = NULL; size = 0; parcelSize = 0;
         pendingPQ.clear(); normalActiveQueue.clear();
     }
+
     // Integrated system: Task 1 owns the parcel records and Parcels.csv. Task 2 then neither reads nor writes
     // that file; it keeps a read/update mirror of the parcels (refilled with insertParcelAtEnd).
     void setParcelsManagedExternally(bool value) { parcelsExternal = value; }
@@ -291,7 +280,7 @@ public:
         return NULL;
     }
 
-    // Rebuild derived queues from the Master Request List. This is called before
+    // Rebuild derived queues from the Master Request List. This is called before.
     // queue displays/dispatch so 06:00 carry-over promotion works after restarts.
     void rebuildActiveStructures(const string& now = "") {
         pendingPQ.clear(); normalActiveQueue.clear();
@@ -350,24 +339,49 @@ public:
             parseCSV(line, f, 24, n);
             if (n < 9) continue;
             ServiceRequestRecord r;
-            r.requestID=f[0]; r.parcelID=f[1]; r.recipientID=f[2]; r.recipientName=f[3]; r.serviceType=f[4];
-            if (n >= 14 && f[5].size() >= 10 && isDigitCharT2(f[5][0]) && f[5][4] == '-') {
-                // Task 4-compatible 14-column order: first 9 columns match original schema
-                r.requestDateTime=f[5]; r.requestStatus=f[6]; r.requestDetails=f[7]; r.createdByStaffID=f[8];
-                r.urgencyType=f[9]; r.returnReason=f[10]; r.cancelReason=f[11];
-                r.assignedResourceID=f[12]; r.arrivalSeq=atoi(f[13].c_str());
-            } else if (n >= 14) {
-                r.urgencyType=f[5]; r.requestDateTime=f[6]; r.requestStatus=f[7]; r.requestDetails=f[8];
-                r.returnReason=f[9]; r.cancelReason=f[10]; r.createdByStaffID=f[11];
-                r.assignedResourceID=f[12]; r.arrivalSeq=atoi(f[13].c_str());
-            } else {
-                r.urgencyType="Normal"; r.requestDateTime=f[5]; r.requestStatus=f[6];
-                r.requestDetails=f[7]; r.createdByStaffID=f[8]; r.arrivalSeq=nextArrivalSeq;
-                string d=toUpperStr(r.requestDetails);
-                if (d.find("URGENT") != string::npos || d.find("EMERGENCY") != string::npos) r.urgencyType="Emergency";
-                else if (r.serviceType == "Re-delivery" || d.find("RETRY") != string::npos ||
-                         d.find("SECOND DELIVERY") != string::npos) r.urgencyType="Scheduled / Retry";
+
+            r.requestID = f[0];
+            r.parcelID = f[1];
+            r.recipientID = f[2];
+            r.recipientName = f[3];
+            r.serviceType = f[4];
+
+            if (n >= 12) {
+                r.requestDateTime = f[5];
+                r.requestStatus = f[6];
+                r.requestDetails = f[7];
+                r.createdByStaffID = f[8];
+                r.urgencyType = f[9];
+                r.resolutionReason = f[10];
+                r.assignedResourceID = f[11];
+                r.arrivalSeq = nextArrivalSeq++;
             }
+            else {
+                r.requestDateTime = f[5];
+                r.requestStatus = f[6];
+                r.requestDetails = f[7];
+                r.createdByStaffID = f[8];
+                r.urgencyType = "Normal";
+                r.resolutionReason = "";
+                r.assignedResourceID = "";
+
+                string d = toUpperStr(r.requestDetails);
+                if (d.find("URGENT") != string::npos ||
+                    d.find("EMERGENCY") != string::npos) {
+
+                    r.urgencyType = "Emergency";
+
+                } else if (r.serviceType == "Re-delivery" ||
+                        d.find("RETRY") != string::npos ||
+                        d.find("SECOND DELIVERY") != string::npos) {
+
+                    r.urgencyType = "Scheduled / Retry";
+                }
+                r.arrivalSeq = nextArrivalSeq++;
+            }
+
+            r.priorityScore = 0;
+            r.carryOver = false;
             if (r.arrivalSeq <= 0) r.arrivalSeq = nextArrivalSeq;
             if (r.arrivalSeq >= nextArrivalSeq) nextArrivalSeq = r.arrivalSeq + 1;
             if (r.requestID.size() > 3) {
@@ -388,14 +402,15 @@ public:
         string requestTarget = requestPath.empty() ? activeRequestCsvPath : requestPath;
         ofstream ro(requestTarget.c_str());
         if (!ro.is_open()) return false;
-        ro << "RequestID,ParcelID,RecipientID,RecipientName,ServiceType,RequestDateTime,RequestStatus,RequestDetails,CreatedByStaffID,UrgencyType,ReturnReason,CancelReason,AssignedResourceID,ArrivalSeq\n";
+        ro << "RequestID,ParcelID,RecipientID,RecipientName,"
+                "ServiceType,RequestDateTime,RequestStatus,"
+                "RequestDetails,CreatedByStaffID,UrgencyType,"
+                "ResolutionReason,AssignedResourceID\n";
         for (RequestNodeType* n=head; n; n=n->link) {
             const ServiceRequestRecord& r=n->info;
-            ro << csvEscape(r.requestID) << ',' << csvEscape(r.parcelID) << ',' << csvEscape(r.recipientID) << ','
-               << csvEscape(r.recipientName) << ',' << csvEscape(r.serviceType) << ',' << csvEscape(r.requestDateTime) << ','
-               << csvEscape(r.requestStatus) << ',' << csvEscape(r.requestDetails) << ',' << csvEscape(r.createdByStaffID) << ','
-               << csvEscape(r.urgencyType) << ',' << csvEscape(r.returnReason) << ',' << csvEscape(r.cancelReason) << ','
-               << csvEscape(r.assignedResourceID) << ',' << r.arrivalSeq << '\n';
+            ro << csvEscape(r.requestID) << ','<< csvEscape(r.parcelID) << ','<< csvEscape(r.recipientID) << ','<< csvEscape(r.recipientName) << ','
+            << csvEscape(r.serviceType) << ','<< csvEscape(r.requestDateTime) << ','<< csvEscape(r.requestStatus) << ','<< csvEscape(r.requestDetails) << ','
+            << csvEscape(r.createdByStaffID) << ','<< csvEscape(r.urgencyType) << ','<< csvEscape(r.resolutionReason) << ','<< csvEscape(r.assignedResourceID) << '\n';
         }
         ro.close();
         return (bool)ro;
@@ -473,6 +488,10 @@ public:
         if (!apply || previous == expectedNow) return {true, ""};
         r->requestStatus = previous;
         r->assignedResourceID = (previous == "Processing") ? resourceID : "";
+
+        if (previous == "Pending" || previous == "Processing" || previous == "Completed") {
+            r->resolutionReason = "";
+        }
         rebuildActiveStructures();
         return {true, "Request " + r->requestID + " restored to " + previous + "."};
     }
@@ -615,11 +634,11 @@ public:
         string prevParcel=p?p->parcelStatus:"Processing";
         string resource=r->assignedResourceID, releaseNote;
         syncTask2ReleaseResource(r->parcelID,r->requestID,resource,releaseNote);
-        r->requestStatus="Returned"; r->returnReason=trimStr(reason); r->assignedResourceID="";
+        r->requestStatus = "Returned"; r->resolutionReason = trimStr(reason); r->assignedResourceID = "";
         if (p) p->parcelStatus="Returned";
         syncTask2UpdateParcel(r->parcelID,"Returned",r->serviceType);
         appendActivity(*r,"Return Processing",staffID,prevParcel,"Returned","Processing","Returned",resource,
-            "Return reason: "+r->returnReason,false);
+            "Return reason: " + r->resolutionReason,false);
         rebuildActiveStructures(); bool saved=saveTask2Data();
         return {true,"Returned "+r->requestID+". Reason saved separately."+
             (saved?" Saved to CSV.":" WARNING: CSV save failed.")};
@@ -637,11 +656,11 @@ public:
         ParcelNodeType* p=findParcelById(r->parcelID);
         string prevParcel=p?p->parcelStatus:"Pending";
         if (prevReq == "Processing") syncTask2ReleaseResource(r->parcelID,r->requestID,resource,releaseNote);
-        r->requestStatus="Cancelled"; r->cancelReason=trimStr(reason); r->assignedResourceID="";
+        r->requestStatus="Cancelled"; r->resolutionReason = trimStr(reason); r->assignedResourceID="";
         if (p) p->parcelStatus="Cancelled";
         syncTask2UpdateParcel(r->parcelID,"Cancelled",r->serviceType);
         appendActivity(*r,"Cancellation",staffID,prevParcel,"Cancelled",prevReq,"Cancelled",resource,
-            "Cancellation reason: "+r->cancelReason,false);
+            "Cancellation reason: " + r->resolutionReason,false);
         rebuildActiveStructures(); bool saved=saveTask2Data();
         return {true,"Cancelled "+r->requestID+" ("+prevReq+" -> Cancelled). Reason saved separately."+
             (saved?" Saved to CSV.":" WARNING: CSV save failed.")};
@@ -722,8 +741,10 @@ public:
         int countShown=0;
         for (RequestNodeType* n=head; n; n=n->link) {
             const ServiceRequestRecord& r=n->info;
-            string extra = r.requestStatus=="Returned" ? r.returnReason :
-                           (r.requestStatus=="Cancelled" ? r.cancelReason : r.requestDetails);
+            string extra =
+                (r.requestStatus == "Returned" || r.requestStatus == "Cancelled")
+                    ? r.resolutionReason
+                    : r.requestDetails;
             cout << left << setw(10) << r.requestID << setw(9) << r.parcelID << setw(21) << fitCol(r.recipientName,19)
                  << setw(22) << fitCol(r.serviceType,20) << setw(13) << r.requestStatus
                  << setw(18) << r.requestDateTime << fitCol(extra,32) << "\n";
@@ -751,8 +772,9 @@ public:
                  << "Service: " << r.serviceType << " | Urgency: " << r.urgencyType << "\n"
                  << "Request Date/Time: " << r.requestDateTime << "\n"
                  << "Details: " << r.requestDetails << "\n";
-            if (!r.returnReason.empty()) cout << "Return Reason: " << r.returnReason << "\n";
-            if (!r.cancelReason.empty()) cout << "Cancel Reason: " << r.cancelReason << "\n";
+            if (!r.resolutionReason.empty()) {
+                cout << "Resolution Reason: " << r.resolutionReason << "\n";
+            }
             if (!r.assignedResourceID.empty()) cout << "Assigned Resource: " << r.assignedResourceID << "\n";
             ++found;
         }
@@ -772,8 +794,8 @@ public:
              << "Priority Score   : " << r.priorityScore << "\n"
              << "Current Status   : " << r.requestStatus << "\n"
              << "Details          : " << r.requestDetails << "\n";
-        if (!r.returnReason.empty()) cout << "Return Reason    : " << r.returnReason << "\n";
-        if (!r.cancelReason.empty()) cout << "Cancel Reason    : " << r.cancelReason << "\n";
+        if (!r.resolutionReason.empty()) {
+            cout << "Resolution Reason: " << r.resolutionReason << "\n"; }
         cout << "---------------------------------------------------------\n";
     }
 
@@ -818,5 +840,5 @@ public:
     }
 };
 
-} // namespace task2
+} 
 #endif
