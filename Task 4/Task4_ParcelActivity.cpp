@@ -9,6 +9,19 @@
 
 using namespace std;
 
+// INTEGRATED SYSTEM: Task 1 owns parcels, Task 2 requests and Task 3 resources. When externalOwners is true
+// (main.cpp sets it) this module no longer writes Parcels.csv, ServiceRequests.csv or Resources.csv - it only keeps
+// ParcelActivities.csv - and a manual "record activity" changes the records through their owners.
+bool externalOwners = false;
+#ifdef INTEGRATED_SYSTEM_BUILD
+// Implemented in main.cpp. Applies the three status changes through the owning modules (an empty request /
+// resource ID or status means "no change there"). Returns false with the reason when an owner refuses;
+// then nothing has been changed.
+bool ownerApplyChanges(const string& parcelID, const string& newParcelStatus,
+                       const string& requestID, const string& newRequestStatus,
+                       const string& resourceID, const string& newResourceStatus, string& message);
+#endif
+
 // SECTION 1: RECORD STRUCTURES (DATA NODES)
 // Define four core dynamic structs representing the entity records. 
 // Each struct contains pointers to the next node (*next) to construct a custom 
@@ -465,6 +478,7 @@ void writeRow(ofstream& file, const string values[], int count) {
 }
 
 void saveParcels() {
+    if (externalOwners) return;   // the owning module writes this file
     ofstream file("Parcels.csv");
     file << "ParcelID,RecipientID,RecipientName,DeliveryCompany,ParcelType,ArrivalDateTime,ParcelStatus,Route,LastUpdated,Remarks\n";
     Parcel* p = parcelHead;
@@ -477,6 +491,7 @@ void saveParcels() {
 }
 
 void saveRequests() {
+    if (externalOwners) return;   // the owning module writes this file
     ofstream file("ServiceRequests.csv");
     file << "RequestID,ParcelID,RecipientID,RecipientName,ServiceType,RequestDateTime,RequestStatus,RequestDetails,CreatedByStaffID\n";
     ServiceRequest* r = requestHead;
@@ -489,6 +504,7 @@ void saveRequests() {
 }
 
 void saveResources() {
+    if (externalOwners) return;   // the owning module writes this file
     ofstream file("Resources.csv");
     file << "ResourceID,ResourceType,Location,CurrentStatus,CurrentParcelID,CurrentRequestID,TransactionsHandled\n";
     Resource* r = resourceHead;
@@ -795,6 +811,18 @@ void recordActivity() {
         if (choice != "Y" && choice != "y" && choice != "N" && choice != "n")
             cout << "Invalid input. Please enter Y or N.\n";
     } while (choice != "Y" && choice != "y" && choice != "N" && choice != "n");
+
+#ifdef INTEGRATED_SYSTEM_BUILD
+    {
+        string refused;
+        if (!ownerApplyChanges(parcelID, newParcelStatus, requestID, req ? newRequestStatus : "",
+                               resourceID, res ? newResourceStatus : "", refused)) {
+            cout << "Change refused: " << refused << "\n";
+            cout << "Nothing was changed and no activity was recorded.\n";
+            return;
+        }
+    }
+#endif
 
     Activity* a = new Activity;
     a->activityID = makeActivityID();

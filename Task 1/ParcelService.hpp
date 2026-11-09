@@ -199,9 +199,13 @@ public:
     // ---- used by the other modules (Task 2 ...) because Task 1 owns the parcel records
 
     // Moves a parcel to a new status through the SAME rules as the menus (transition table, queues, archive).
-    // A Received / On Hold parcel that becomes Pending gets its suggested route first. Fails (nothing changes)
-    // when the parcel does not exist or the move is not allowed. O(1) average + the structure update.
+    // A Received / On Hold parcel that becomes Pending gets its suggested route first. A move the table only
+    // allows through Processing (e.g. Pending -> Ready for Collection) takes that stop on the way. Fails
+    // (nothing changes) when the parcel does not exist or the move is not allowed. O(1) average + the structure update.
     OpResult changeStatus(const string& parcelId, ParcelStatus newStatus, const string& note);
+    // Success if changeStatus would work (also when the parcel already has that status), otherwise the reason.
+    // Changes nothing.
+    OpResult checkStatusChange(const string& parcelId, ParcelStatus newStatus) const;
 
     // Every parcel as a non-owning list (hash-table order). The caller sorts it if it needs an order. O(n)
     ParcelList allParcels() const;

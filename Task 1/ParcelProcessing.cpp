@@ -113,10 +113,42 @@ OpResult ParcelService::transitionTo(Parcel& parcel, ParcelStatus newStatus, con
 }
 
 // ---------------------------------------------------------------- used by the other modules
-OpResult ParcelService::changeStatus(const string& parcelId, ParcelStatus newStatus, const string& note) {
-    Parcel* parcel = findMutable(parcelId);
+OpResult ParcelService::checkStatusChange(const string& parcelId, ParcelStatus newStatus) const {
+    const Parcel* parcel = findMutable(parcelId);
     if (parcel == nullptr) {
         return OpResult::fail(notFoundMessage(parcelId));
+    }
+    if (parcel->status == newStatus) {
+        return OpResult::success();
+    }
+    if (isTerminal(parcel->status)) {
+        return OpResult::fail(finishedMessage(*parcel));
+    }
+    if (isTransitionAllowed(parcel->status, newStatus)) {
+        return OpResult::success();
+    }
+    if (isTransitionAllowed(parcel->status, ParcelStatus::Processing) &&
+        isTransitionAllowed(ParcelStatus::Processing, newStatus)) {
+        return OpResult::success();   // takes the Processing stop on the way
+    }
+    return OpResult::fail("Cannot change Parcel " + parcel->parcelId + " from " + toDisplay(parcel->status) +
+                          " to " + toDisplay(newStatus) + ". Allowed: " + allowedTargetsText(parcel->status) + ".");
+}
+
+OpResult ParcelService::changeStatus(const string& parcelId, ParcelStatus newStatus, const string& note) {
+    const OpResult allowed = checkStatusChange(parcelId, newStatus);
+    if (!allowed.ok) {
+        return allowed;
+    }
+    Parcel* parcel = findMutable(parcelId);
+    if (parcel->status == newStatus) {
+        return OpResult::success("Parcel " + parcel->parcelId + " is already " + toDisplay(newStatus));
+    }
+    if (!isTransitionAllowed(parcel->status, newStatus)) {
+        const OpResult stop = transitionTo(*parcel, ParcelStatus::Processing, "");   // checked above
+        if (!stop.ok) {
+            return stop;
+        }
     }
     const Route oldRoute = parcel->route;
     if (newStatus == ParcelStatus::Pending && (oldRoute == Route::None || oldRoute == Route::Hold)) {

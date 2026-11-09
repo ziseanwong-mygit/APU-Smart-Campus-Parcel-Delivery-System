@@ -408,6 +408,34 @@ public:
         po.close(); return (bool)po;
     }
 
+    // Used by Task 4's manual "record activity": a request status may only move along Task 2's own paths
+    // (Pending -> Processing / Cancelled, Processing -> Completed / Returned / Cancelled).
+    // Returns "" when the change is allowed (or is no change), otherwise the reason it is refused.
+    string checkRequestStatusChange(const string& requestID, const string& newStatus) const {
+        ServiceRequestRecord* r = findRequestById(requestID);
+        if (!r) return "Invalid Request ID.";
+        if (r->requestStatus == newStatus) return "";
+        bool allowed =
+            (r->requestStatus == "Pending" && (newStatus == "Processing" || newStatus == "Cancelled")) ||
+            (r->requestStatus == "Processing" &&
+             (newStatus == "Completed" || newStatus == "Returned" || newStatus == "Cancelled"));
+        if (!allowed)
+            return "Request " + r->requestID + " cannot change from " + r->requestStatus + " to " + newStatus + ".";
+        return "";
+    }
+    // Changes only the request itself (its parcel and resource are the other owners' business). Does not save.
+    Task2Result applyRequestStatusChange(const string& requestID, const string& newStatus) {
+        string why = checkRequestStatusChange(requestID, newStatus);
+        if (!why.empty()) return {false, why};
+        ServiceRequestRecord* r = findRequestById(requestID);
+        if (r->requestStatus == newStatus) return {true, "Request " + r->requestID + " is already " + newStatus + "."};
+        string previous = r->requestStatus;
+        r->requestStatus = newStatus;
+        if (newStatus == "Completed" || newStatus == "Returned" || newStatus == "Cancelled") r->assignedResourceID = "";
+        rebuildActiveStructures();
+        return {true, "Request " + r->requestID + ": " + previous + " -> " + newStatus + "."};
+    }
+
     Task2Result createServiceRequest(const string& parcelID, const string& recipientID,
         const string& recipientName, const string& serviceType, const string& urgencyType,
         const string& details, const string& staffID) {

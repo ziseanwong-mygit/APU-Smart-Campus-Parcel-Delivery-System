@@ -476,17 +476,7 @@ void syncTask2UpdateParcel(const string& parcelID,
     if (!known) {
         cout << "  [Task 1] Unknown parcel status '" << newParcelStatus << "': parcel left unchanged.\n";
     } else if (current != NULL && current->status != target) {
-        task1::OpResult changed = task1::OpResult::success();
-        // Task 2 starts a request with ONE step (e.g. Pending -> Ready for Collection). Task 1's table goes
-        // through Processing first, so the parcel takes that stop on the way (both moves go through the rules).
-        if (!task1::isTransitionAllowed(current->status, target) &&
-            task1::isTransitionAllowed(current->status, task1::ParcelStatus::Processing) &&
-            task1::isTransitionAllowed(task1::ParcelStatus::Processing, target)) {
-            changed = owner.changeStatus(canonPID, task1::ParcelStatus::Processing, "");
-        }
-        if (changed.ok) {
-            changed = owner.changeStatus(canonPID, target, "");
-        }
+        task1::OpResult changed = owner.changeStatus(canonPID, target, "");
         if (changed.ok) {
             task1::saveSharedParcels();
         } else {
@@ -769,6 +759,76 @@ void displaySystemWideDashboard() {
 
 } // namespace integration
 
+// Task 4's manual "record activity": the three status changes go through the modules that own the records,
+// so every owner's rules still apply. The checks that need no change come first; the resource (the one step
+// that can still be refused) is done before the request and the parcel.
+namespace task4_module {
+
+bool ownerApplyChanges(const string& parcelID, const string& newParcelStatus,
+                       const string& requestID, const string& newRequestStatus,
+                       const string& resourceID, const string& newResourceStatus, string& message) {
+    using namespace integration;
+    string canonPID = toCanonicalParcelID(parcelID);
+    task1::ParcelService& owner = task1::sharedParcelService();
+
+    task1::ParcelStatus target = task1::ParcelStatus::Pending;
+    bool known = false;
+    for (int i = 0; i < task1::PARCEL_STATUS_COUNT; ++i) {
+        if (task1::toDisplay(static_cast<task1::ParcelStatus>(i)) == newParcelStatus) {
+            target = static_cast<task1::ParcelStatus>(i);
+            known = true;
+        }
+    }
+    if (!known) { message = "Unknown parcel status '" + newParcelStatus + "'."; return false; }
+    task1::OpResult parcelCheck = owner.checkStatusChange(canonPID, target);
+    if (!parcelCheck.ok) { message = "[Task 1] " + parcelCheck.message; return false; }
+
+    bool changeRequest = !requestID.empty() && !newRequestStatus.empty();
+    if (changeRequest) {
+        string why = g_task2Manager.checkRequestStatusChange(requestID, newRequestStatus);
+        if (!why.empty()) { message = "[Task 2] " + why; return false; }
+    }
+
+    if (!resourceID.empty() && !newResourceStatus.empty()) {
+        task3::Resource* res = g_task3Manager.findById(resourceID);
+        if (res == NULL) { message = "[Task 3] Invalid Resource ID: " + resourceID + " does not exist."; return false; }
+        task3::ResourceStatus want = task3::ResourceStatus::Available;
+        bool wantKnown = false;
+        for (int i = 0; i < 4; ++i) {
+            if (task3::toText(static_cast<task3::ResourceStatus>(i)) == newResourceStatus) {
+                want = static_cast<task3::ResourceStatus>(i);
+                wantKnown = true;
+            }
+        }
+        if (!wantKnown) { message = "[Task 3] Unknown resource status '" + newResourceStatus + "'."; return false; }
+        if (res->status != want) {
+            task3::OpResult done = (want == task3::ResourceStatus::Occupied)
+                ? g_task3Manager.assignToChosen(res->resourceId, canonPID, requestID,
+                                                serviceForResourceRow(requestID, res->type))
+                : g_task3Manager.updateStatus(res->resourceId, want);
+            if (!done.ok) { message = "[Task 3] " + done.message; return false; }
+        }
+    }
+
+    if (changeRequest) {
+        task2::Task2Result done = g_task2Manager.applyRequestStatusChange(requestID, newRequestStatus);
+        if (!done.ok) { message = "[Task 2] " + done.message; return false; }
+    }
+    task1::OpResult changed = owner.changeStatus(canonPID, target, "");
+    if (!changed.ok) { message = "[Task 1] " + changed.message; return false; }
+
+    // Each owner saves its own file. Task 4's own lists are NOT rebuilt here: its menu is holding pointers into them.
+    task1::saveSharedParcels();
+    g_task2Manager.saveToCSV();
+    g_task3Manager.saveToCSV("Resources.csv");
+    refreshTask2Parcels();
+    syncParcelsIntoTask5BST();
+    message = "";
+    return true;
+}
+
+}  // namespace task4_module
+
 // =============================================================================
 // SECTION 9: INTEGRATED SYSTEM MAIN ENTRY POINT
 // =============================================================================
@@ -784,6 +844,7 @@ int main(int argc, char* argv[]) {
 
     // Task 1 owns the parcel records (Parcels.csv); the other modules read them from Task 1.
     g_task2Manager.setParcelsManagedExternally(true);
+    task4_module::externalOwners = true;   // Task 4 only writes ParcelActivities.csv
     task1::OpResult parcelLoad = task1::loadSharedParcels();
     if (!parcelLoad.ok) {
         std::cout << "[Task 1] " << parcelLoad.message << "\n";
