@@ -153,6 +153,12 @@ OpResult ResourceManager::removeResource(const string& resourceId) {
 // 3. Assign a parcel or service request
 // ======================================================================
 
+#ifdef INTEGRATED_SYSTEM_BUILD
+// Implemented in main.cpp: confirms with Task 1 (parcel) and Task 2 (request) that the job is real.
+// Returns "" when the job is acceptable, otherwise the reason.
+string externalJobCheck(const string& parcelId, const string& requestId);
+#endif
+
 OpResult ResourceManager::validateJob(const string& parcelId, const string& requestId) {
     if (parcelId.empty()) {
         return {false, "Parcel ID is required."};
@@ -160,7 +166,14 @@ OpResult ResourceManager::validateJob(const string& parcelId, const string& requ
     if (!isValidParcelId(parcelId)) {
         return {false, "Invalid Parcel ID '" + parcelId + "'. Format: P + 4 digits, e.g. P1001."};
     }
-    // INTEGRATION: Task 1 can be called here to confirm the parcel is registered.
+#ifdef INTEGRATED_SYSTEM_BUILD
+    {
+        string why = externalJobCheck(parcelId, requestId);
+        if (!why.empty()) {
+            return {false, why};
+        }
+    }
+#endif
 
     // Duplicate active assignment: the same parcel / request cannot be at two resources.
     Resource* holder = findByParcel(parcelId);

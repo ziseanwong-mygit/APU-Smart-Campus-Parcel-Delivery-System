@@ -586,6 +586,30 @@ void printActivityTableFooter() {
          << string(11, '-') << "+" << string(26, '-') << "+" << string(21, '-') << "+" << string(10, '-') << "+\n";
 }
 
+// One line per activity: previous -> new status of the parcel, request and resource, in the order they happened.
+string statusChangeText(const Activity* a) {
+    string text;
+    if (!a->newParcelStatus.empty())
+        text += "Parcel " + (a->previousParcelStatus.empty() ? string("-") : a->previousParcelStatus) + " -> " + a->newParcelStatus;
+    if (!a->newRequestStatus.empty())
+        text += string(text.empty() ? "" : "; ") + "Request " + (a->previousRequestStatus.empty() ? string("-") : a->previousRequestStatus) + " -> " + a->newRequestStatus;
+    if (!a->newResourceStatus.empty())
+        text += string(text.empty() ? "" : "; ") + "Resource " + (a->previousResourceStatus.empty() ? string("-") : a->previousResourceStatus) + " -> " + a->newResourceStatus;
+    return text.empty() ? string("(no status change)") : text;
+}
+
+void printStatusTrace(const Activity* first, const string& parcelFilter) {
+    cout << "Processing sequence (oldest first, previous -> new status):\n";
+    int n = 0;
+    const Activity* last = NULL;
+    for (const Activity* a = first; a != NULL; a = a->next) {
+        if (!parcelFilter.empty() && a->parcelID != parcelFilter) continue;
+        cout << "  " << ++n << ". " << a->activityID << "  " << a->activityType << ": " << statusChangeText(a) << "\n";
+        last = a;
+    }
+    if (last != NULL) cout << "Most recent activity: " << last->activityID << " (" << last->activityType << ", " << last->dateTime << ")\n";
+}
+
 // Detailed field view (Option 3): Two-column grid layout
 void displayActivity(const Activity* a) {
     const int fieldWidth = 27;
@@ -649,11 +673,13 @@ void displayRecentActivities() {
     cout << "                               " << shown << " LATEST ACTIVITY RECORDS\n";
     cout << "===========================================================================================\n";
     printActivityTableHeader();
+    Activity* firstShown = a;
     while (a != NULL) {
         printActivityTableRow(a);
         a = a->next;
     }
     printActivityTableFooter();
+    printStatusTrace(firstShown, "");
 }
 
 // MENU OPTION 2: PARCEL ACTIVITY HISTORY BY PARCEL ID
@@ -664,8 +690,9 @@ void displayParcelHistory() {
     string id;
     Parcel* p = NULL;
     while (p == NULL) {
-        cout << "Enter Parcel ID (e.g. P1001): ";
+        cout << "Enter Parcel ID (e.g. P1001, x = back): ";
         getline(cin, id);
+        if (!cin || id == "x" || id == "X") return;
         p = findParcel(id);
         if (p == NULL) cout << "Invalid Parcel ID. Please re-enter an existing Parcel ID.\n";
     }
@@ -688,6 +715,7 @@ void displayParcelHistory() {
         a = a->next;
     }
     printActivityTableFooter();
+    printStatusTrace(activityHead, id);
 }
 
 // Loop handler for Option 2
@@ -697,7 +725,7 @@ void menuOption2Handler() {
         displayParcelHistory();
         cout << "\nDo you want to continue to enter another parcel or back to main menu? (1: Continue, 2: Main Menu): ";
         getline(cin, choice);
-        while (choice != "1" && choice != "2") {
+        while (choice != "1" && choice != "2" && cin) {
             cout << "Invalid choice. Please enter 1 to Continue or 2 for Main Menu: ";
             getline(cin, choice);
         }
@@ -712,8 +740,9 @@ void searchActivity() {
     string id;
     Activity* a = NULL;
     while (a == NULL) {
-        cout << "Enter Activity ID (Format: ACTXXXX, e.g. ACT5000): ";
+        cout << "Enter Activity ID (Format: ACTXXXX, e.g. ACT5000, x = back): ";
         getline(cin, id);
+        if (!cin || id == "x" || id == "X") return;
         a = findActivity(id);
         if (a == NULL) cout << "Invalid Activity ID. Please re-enter an existing Activity ID.\n";
     }
@@ -727,7 +756,7 @@ void menuOption3Handler() {
         searchActivity();
         cout << "\nDo you want to continue to enter another activity or back to main menu? (1: Continue, 2: Main Menu): ";
         getline(cin, choice);
-        while (choice != "1" && choice != "2") {
+        while (choice != "1" && choice != "2" && cin) {
             cout << "Invalid choice. Please enter 1 to Continue or 2 for Main Menu: ";
             getline(cin, choice);
         }
@@ -749,8 +778,9 @@ void recordActivity() {
 
     cout << "\n===== RECORD PARCEL ACTIVITY =====\n";
     while (p == NULL) {
-        cout << "Parcel ID (e.g. P1001): ";
+        cout << "Parcel ID (e.g. P1001, x = back): ";
         getline(cin, parcelID);
+        if (!cin || parcelID == "x" || parcelID == "X") return;
         p = findParcel(parcelID);
         if (p == NULL) cout << "Invalid Parcel ID. Please try again.\n";
     }
@@ -868,7 +898,7 @@ void menuOption4Handler() {
         recordActivity();
         cout << "\nDo you want to continue to enter another record or back to main menu? (1: Continue, 2: Main Menu): ";
         getline(cin, choice);
-        while (choice != "1" && choice != "2") {
+        while (choice != "1" && choice != "2" && cin) {
             cout << "Invalid choice. Please enter 1 to Continue or 2 for Main Menu: ";
             getline(cin, choice);
         }
@@ -890,8 +920,9 @@ void undoActivity() {
     string id;
     Activity* a = NULL;
     while (a == NULL) {
-        cout << "Activity ID to reverse (Format: ACTXXXX, e.g. ACT5000): ";
+        cout << "Activity ID to reverse (Format: ACTXXXX, e.g. ACT5000, x = back): ";
         getline(cin, id);
+        if (!cin || id == "x" || id == "X") return;
         a = findActivity(id);
         if (a == NULL) cout << "Invalid Activity ID. Please re-enter an existing Activity ID.\n";
     }
@@ -1008,7 +1039,7 @@ void menuOption5Handler() {
         undoActivity();
         cout << "\nDo you want to continue to settle another activity or back to main menu? (1: Continue, 2: Main Menu): ";
         getline(cin, choice);
-        while (choice != "1" && choice != "2") {
+        while (choice != "1" && choice != "2" && cin) {
             cout << "Invalid choice. Please enter 1 to Continue or 2 for Main Menu: ";
             getline(cin, choice);
         }
@@ -1109,6 +1140,7 @@ int main() {
         bool validChoice = false;
         while (!validChoice) {
             getline(cin, input);
+            if (!cin) { choice = 0; break; }   // input ended: save and exit
             stringstream ss(input);
             if ((ss >> choice) && ss.eof() && choice >= 0 && choice <= 6) {
                 validChoice = true;

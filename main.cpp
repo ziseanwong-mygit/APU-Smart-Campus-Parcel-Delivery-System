@@ -575,22 +575,37 @@ string askStaffForLog(const char* what) {
 struct Task1Snapshot {
     string* ids;
     string* status;
+    string* detail;   // name, recipient, company, type, arrival: to notice a Parcel Update
     int count;
-    Task1Snapshot() : ids(NULL), status(NULL), count(0) {}
-    ~Task1Snapshot() { delete[] ids; delete[] status; }
+    Task1Snapshot() : ids(NULL), status(NULL), detail(NULL), count(0) {}
+    ~Task1Snapshot() { delete[] ids; delete[] status; delete[] detail; }
 private:
     Task1Snapshot(const Task1Snapshot&);
     Task1Snapshot& operator=(const Task1Snapshot&);
 };
+
+string parcelDetailText(const task1::Parcel& p) {
+    return p.recipientName + "|" + p.recipientId + "|" + p.deliveryCompany + "|" + task1::toDisplay(p.type) + "|" + p.arrivalDateTime;
+}
+
+// The brief's activity names: collection, cancellation and return get their own type.
+string activityTypeForStatus(const string& newStatus) {
+    if (newStatus == "Collected") return "Collection Confirmation";
+    if (newStatus == "Cancelled") return "Cancellation";
+    if (newStatus == "Returned")  return "Return Processing";
+    return "Status Change";
+}
 
 void snapshotTask1(Task1Snapshot& snap) {
     task1::ParcelList all = task1::sharedParcelService().allParcels();
     snap.count = all.count;
     snap.ids = new string[all.count];
     snap.status = new string[all.count];
+    snap.detail = new string[all.count];
     for (int i = 0; i < all.count; ++i) {
         snap.ids[i] = all.items[i]->parcelId;
         snap.status[i] = task1::toDisplay(all.items[i]->status);
+        snap.detail[i] = parcelDetailText(*all.items[i]);
     }
 }
 
@@ -606,7 +621,8 @@ void logTask1Changes(const Task1Snapshot& before) {
     int changes = 0;
     for (int i = 0; i < after.count; ++i) {
         int b = indexInSnapshot(before, after.items[i]->parcelId);
-        if (b < 0 || before.status[b] != task1::toDisplay(after.items[i]->status)) ++changes;
+        if (b < 0 || before.status[b] != task1::toDisplay(after.items[i]->status) ||
+            before.detail[b] != parcelDetailText(*after.items[i])) ++changes;
     }
     for (int i = 0; i < before.count; ++i) {
         if (task1::sharedParcelService().findById(before.ids[i]) == NULL) ++changes;
@@ -621,8 +637,11 @@ void logTask1Changes(const Task1Snapshot& before) {
             task2::syncTask2RecordActivity(p.parcelId, "", "", "Parcel Registration", staff,
                 "", now, "", "", "", "", "New parcel registered at delivery centre", false);
         } else if (before.status[b] != now) {
-            task2::syncTask2RecordActivity(p.parcelId, "", "", "Status Change", staff,
+            task2::syncTask2RecordActivity(p.parcelId, "", "", activityTypeForStatus(now), staff,
                 before.status[b], now, "", "", "", "", "Parcel status changed in Task 1", true);
+        } else if (before.detail[b] != parcelDetailText(p)) {
+            task2::syncTask2RecordActivity(p.parcelId, "", "", "Parcel Update", staff,
+                now, now, "", "", "", "", "Parcel details updated", false);
         }
     }
     for (int i = 0; i < before.count; ++i) {
@@ -684,12 +703,49 @@ void logTask3Changes(const Task3Snapshot& before) {
     }
 }
 
+// When a parcel reaches a final status in Task 1 (Collected, Returned, Missing, Cancelled), its active service
+// request has nothing left to do: Task 2 closes it and Task 3 frees the resource that was handling it.
+void reconcileTask2WithTask1() {
+    bool changed = false;
+    for (task2::RequestNodeType* n = g_task2Manager.getMasterHead(); n != NULL; n = n->link) {
+        task2::ServiceRequestRecord& r = n->info;
+        if (r.requestStatus != "Pending" && r.requestStatus != "Processing") continue;
+        const task1::Parcel* parcel = task1::sharedParcelService().findById(toCanonicalParcelID(r.parcelID));
+        if (parcel == NULL) continue;
+        string status = task1::toDisplay(parcel->status);
+        string target;
+        if (status == "Collected")      target = (r.requestStatus == "Processing") ? "Completed" : "Cancelled";
+        else if (status == "Returned")  target = (r.requestStatus == "Processing") ? "Returned" : "Cancelled";
+        else if (status == "Missing" || status == "Cancelled") target = "Cancelled";
+        else continue;
+        task3::Resource* holder = g_task3Manager.findByRequest(r.requestID);
+        if (holder == NULL) holder = g_task3Manager.findByParcel(toCanonicalParcelID(r.parcelID));
+        string freed;
+        if (holder != NULL) {
+            freed = holder->resourceId;
+            g_task3Manager.releaseResource(freed);
+        }
+        string previous = r.requestStatus;
+        task2::Task2Result done = g_task2Manager.applyRequestStatusChange(r.requestID, target);
+        if (done.ok) {
+            cout << "  [Task 2] " << r.requestID << ": " << previous << " -> " << target << " (parcel " << r.parcelID
+                 << " is " << status << " in Task 1)" << (freed.empty() ? "" : "; " + freed + " released in Task 3") << ".\n";
+            changed = true;
+        }
+    }
+    if (changed) {
+        g_task2Manager.saveToCSV();
+        saveTask3Resources();
+    }
+}
+
 // Option 1 of the main menu: the real Task 1 menu, working on the shared Task 1 service (it loads
 // Parcels.csv on entry and saves on every change). Afterwards the other modules are refreshed from it.
 void runIntegratedTask1Bridge() {
     Task1Snapshot before;
     snapshotTask1(before);
     task1::runTask1Module();
+    reconcileTask2WithTask1();
     logTask1Changes(before);
     afterParcelOwnerChanged();
 }
@@ -732,6 +788,28 @@ void displaySystemWideDashboard() {
 }
 
 } // namespace integration
+
+// Task 3 asks Task 1 and Task 2 whether a job is real before it gives it to a resource.
+namespace task3 {
+string externalJobCheck(const string& parcelId, const string& requestId) {
+    const task1::Parcel* parcel = task1::sharedParcelService().findById(parcelId);
+    if (parcel == NULL) return "Parcel " + parcelId + " is not registered in Task 1.";
+    task1::ParcelStatus st = parcel->status;
+    if (st == task1::ParcelStatus::Collected || st == task1::ParcelStatus::Returned ||
+        st == task1::ParcelStatus::Missing || st == task1::ParcelStatus::Cancelled) {
+        return "Parcel " + parcelId + " is already " + task1::toDisplay(st) + " (completed); it needs no resource.";
+    }
+    if (!requestId.empty()) {
+        task2::ServiceRequestRecord* req = integration::g_task2Manager.findRequestById(requestId);
+        if (req == NULL) return "Service request " + requestId + " does not exist in Task 2.";
+        if (!task2::sameParcelID(req->parcelID, parcelId))
+            return "Service request " + requestId + " belongs to parcel " + req->parcelID + ", not " + parcelId + ".";
+        if (req->requestStatus != "Pending" && req->requestStatus != "Processing")
+            return "Service request " + requestId + " is " + req->requestStatus + "; only Pending or Processing requests can be assigned.";
+    }
+    return "";
+}
+}  // namespace task3
 
 // Task 5's insert / update / delete go through Task 1, which owns the parcel records. Each hook returns false
 // with Task 1's reason when it refuses (then nothing has changed). On success the parcel is filled in with what

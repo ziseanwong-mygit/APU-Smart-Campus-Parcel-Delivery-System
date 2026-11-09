@@ -314,6 +314,7 @@ void ParcelBST::postorder(Node* n, int& shown) const {
 
 void ParcelBST::displayInorder(const string& typeFilter) const {
     if (isEmpty()) { cout << "No parcel records stored (structure is empty)." << endl; return; }
+    cout << "Inorder (left, node, right): the keys come out in ascending Parcel ID order, so this gives the sorted listing." << endl;
     printHeader();
     int shown = 0;
     inorder(root, typeFilter, shown);
@@ -323,6 +324,7 @@ void ParcelBST::displayInorder(const string& typeFilter) const {
 
 void ParcelBST::displayPreorder() const {
     if (isEmpty()) { cout << "No parcel records stored (structure is empty)." << endl; return; }
+    cout << "Preorder (node, left, right): every parent is listed before its children, so the tree can be saved and rebuilt." << endl;
     printHeader();
     int shown = 0;
     preorder(root, shown);
@@ -331,6 +333,7 @@ void ParcelBST::displayPreorder() const {
 
 void ParcelBST::displayPostorder() const {
     if (isEmpty()) { cout << "No parcel records stored (structure is empty)." << endl; return; }
+    cout << "Postorder (left, right, node): children are visited before their parent, the order used to free or delete a tree." << endl;
     printHeader();
     int shown = 0;
     postorder(root, shown);
@@ -340,6 +343,7 @@ void ParcelBST::displayPostorder() const {
 // Level-order uses a small linked queue: visit a node, enqueue its children.
 void ParcelBST::displayLevelOrder() const {
     if (isEmpty()) { cout << "No parcel records stored (structure is empty)." << endl; return; }
+    cout << "Level-order (one level at a time, using a queue): shows the tree's shape and how balanced it is." << endl;
 
     QueueItem* front = new QueueItem{root, 0};
     QueueItem* back = front;

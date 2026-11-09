@@ -8,7 +8,7 @@ ACT4006,P1005,REQ2005,DP01,Resource Assignment,2026-11-06 11:15:00,ST06,Pending,
 ACT4007,P1006,REQ2006,,Status Change,2026-11-06 11:35:00,ST08,Received,On Hold,Pending,Pending,,,,Parcel placed on hold for special handling,Yes,No
 ACT4008,P1007,REQ2007,CC03,Collection Confirmation,2026-11-06 12:15:00,ST09,Ready for Collection,Collected,Processing,Completed,Occupied,Available,,Recipient collected the parcel,No,No
 ACT4009,P1008,REQ2008,DD01,Status Change,2026-11-06 13:40:00,ST03,Processing,Missing,Pending,Processing,Available,Occupied,,Parcel reported missing; investigation started,No,No
-ACT4010,P1009,REQ2009,DP03,Return,2026-11-06 14:15:00,ST02,Processing,Returned,Processing,Returned,Occupied,Available,,Parcel returned to sender,No,No
+ACT4010,P1009,REQ2009,DP03,Return Processing,2026-11-06 14:15:00,ST02,Processing,Returned,Processing,Returned,Occupied,Available,,Parcel returned to sender,No,No
 ACT4011,P1011,REQ2011,,Service Request Creation,2026-11-06 14:50:00,ST04,Received,Pending,,Pending,,,,Special handling request created for P1011,Yes,No
 ACT4012,P1012,REQ2012,,Service Request Creation,2026-11-06 15:05:00,ST02,Received,Pending,,Pending,,,,Re-delivery request created for P1012,Yes,No
 ACT4013,P1013,REQ2013,,Service Request Creation,2026-11-06 15:05:00,ST06,Received,Pending,,Pending,,,,Re-delivery request created for P1013,Yes,No

@@ -566,7 +566,7 @@ public:
         if (!trimStr(note).empty()) r->requestDetails += " | Completion note: "+trimStr(note);
         if (p) p->parcelStatus=nextParcel;
         syncTask2UpdateParcel(r->parcelID,nextParcel,r->serviceType);
-        appendActivity(*r,"Status Change",staffID,prevParcel,nextParcel,"Processing","Completed",resource,
+        appendActivity(*r,nextParcel=="Collected"?"Collection Confirmation":"Status Change",staffID,prevParcel,nextParcel,"Processing","Completed",resource,
             trimStr(note).empty()?"Service request completed":trimStr(note),false);
         rebuildActiveStructures(); bool saved=saveToCSV();
         return {true,"Completed "+r->requestID+" (Processing -> Completed)"+
@@ -587,7 +587,7 @@ public:
         r->requestStatus="Returned"; r->returnReason=trimStr(reason); r->assignedResourceID="";
         if (p) p->parcelStatus="Returned";
         syncTask2UpdateParcel(r->parcelID,"Returned",r->serviceType);
-        appendActivity(*r,"Return",staffID,prevParcel,"Returned","Processing","Returned",resource,
+        appendActivity(*r,"Return Processing",staffID,prevParcel,"Returned","Processing","Returned",resource,
             "Return reason: "+r->returnReason,false);
         rebuildActiveStructures(); bool saved=saveToCSV();
         return {true,"Returned "+r->requestID+". Reason saved separately."+

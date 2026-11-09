@@ -1,7 +1,7 @@
 ResourceID,ResourceType,Location,CurrentStatus,CurrentParcelID,CurrentRequestID,TransactionsHandled
 CC01,Collection Counter,Counter C01,Available,,,4
 CC02,Collection Counter,Counter C02,Available,,,3
-DD01,Delivery Desk,Main Delivery Desk,Occupied,P1008,REQ2008,8
+DD01,Delivery Desk,Main Delivery Desk,Available,,,8
 SH01,Special-Handling Counter,Room SH01,Occupied,P1002,REQ2002,5
 DP01,Delivery Personnel,Campus Zone A,Occupied,P1005,REQ2005,12
 DP02,Delivery Personnel,Campus Zone B,Available,,,7
