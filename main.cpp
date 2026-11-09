@@ -21,6 +21,11 @@
 //   ./ParcelSystem        (or ParcelSystem.exe on Windows)
 // =============================================================================
 
+// Visual Studio: allow localtime / sscanf without the _s versions (must come before any #include).
+#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
 #define INTEGRATED_SYSTEM_BUILD
 
 #include <iostream>
