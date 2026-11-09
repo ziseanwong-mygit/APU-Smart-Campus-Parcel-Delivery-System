@@ -196,6 +196,16 @@ public:
     // sense gets the suggested route (reported as a warning).
     OpResult loadFromFile(const string& path, bool replace, LoadReport& report);
 
+    // ---- used by the other modules (Task 2 ...) because Task 1 owns the parcel records
+
+    // Moves a parcel to a new status through the SAME rules as the menus (transition table, queues, archive).
+    // A Received / On Hold parcel that becomes Pending gets its suggested route first. Fails (nothing changes)
+    // when the parcel does not exist or the move is not allowed. O(1) average + the structure update.
+    OpResult changeStatus(const string& parcelId, ParcelStatus newStatus, const string& note);
+
+    // Every parcel as a non-owning list (hash-table order). The caller sorts it if it needs an order. O(n)
+    ParcelList allParcels() const;
+
 private:
     ParcelRegistry m_registry;
     LinkedQueue<Parcel*> m_intakeQueue;

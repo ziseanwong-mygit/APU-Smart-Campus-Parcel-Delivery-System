@@ -212,6 +212,81 @@ void syncParcelsIntoTask5BST() {
     }
 }
 
+// "2026-11-06T09:00:00Z" (Task 1's internal text) -> "2026-11-06 09:00" (the team text used by the other tasks).
+string toTeamDateTime(const string& iso) {
+    if (iso.size() < 16) return iso;
+    return iso.substr(0, 10) + " " + iso.substr(11, 5);
+}
+
+void copyTask1ParcelInto(const task1::Parcel& src, task2::ParcelNodeType& dst) {
+    dst.parcelID        = src.parcelId;
+    dst.recipientID     = src.recipientId;
+    dst.recipientName   = src.recipientName;
+    dst.deliveryCompany = src.deliveryCompany;
+    dst.parcelType      = task1::toDisplay(src.type);
+    dst.arrivalDateTime = toTeamDateTime(src.arrivalDateTime);
+    dst.parcelStatus    = task1::toDisplay(src.status);
+    dst.route           = task1::toDisplay(src.route);
+    dst.lastUpdated     = toTeamDateTime(src.lastUpdated);
+    dst.remarks         = src.remarks;
+}
+
+// Task 1 owns the parcel records. Task 2 keeps a mirror list (it looks parcels up and shows them); this
+// rebuilds that mirror from Task 1, in Parcel ID order.
+void refreshTask2Parcels() {
+    g_task2Manager.clearParcels();
+    task1::ParcelList all = task1::sharedParcelService().allParcels();
+    for (int i = 1; i < all.count; ++i) {                 // insertion sort by Parcel ID (n is small)
+        task1::Parcel* key = all.items[i];
+        int j = i - 1;
+        while (j >= 0 && all.items[j]->parcelId > key->parcelId) {
+            all.items[j + 1] = all.items[j];
+            --j;
+        }
+        all.items[j + 1] = key;
+    }
+    for (int i = 0; i < all.count; ++i) {
+        task2::ParcelNodeType node;
+        copyTask1ParcelInto(*all.items[i], node);
+        node.link = NULL;
+        g_task2Manager.insertParcelAtEnd(node);
+    }
+    g_task2Manager.rebuildActiveStructures();
+}
+
+// Same idea for Task 4's in-memory parcel list (its activity and undo lists are left alone).
+void refreshTask4Parcels() {
+    ensureTask4MemoryLoaded();
+    while (task4_module::parcelHead != NULL) {
+        task4_module::Parcel* next = task4_module::parcelHead->next;
+        delete task4_module::parcelHead;
+        task4_module::parcelHead = next;
+    }
+    for (const task2::ParcelNodeType* p = g_task2Manager.getParcelHead(); p != NULL; p = p->link) {
+        task4_module::Parcel* np = new task4_module::Parcel;
+        np->parcelID        = p->parcelID;
+        np->recipientID     = p->recipientID;
+        np->recipientName   = p->recipientName;
+        np->deliveryCompany = p->deliveryCompany;
+        np->parcelType      = p->parcelType;
+        np->arrivalDateTime = p->arrivalDateTime;
+        np->parcelStatus    = p->parcelStatus;
+        np->route           = p->route;
+        np->lastUpdated     = p->lastUpdated;
+        np->remarks         = p->remarks;
+        np->next            = NULL;
+        task4_module::appendParcel(np);
+    }
+}
+
+// Call after Task 1 (or anything that rewrote Parcels.csv) changed the parcels: every other module's view
+// is rebuilt from Task 1.
+void afterParcelOwnerChanged() {
+    refreshTask2Parcels();
+    refreshTask4Parcels();
+    syncParcelsIntoTask5BST();
+}
+
 void initTask3ResourcesFromCSV() {
     ensureTask4MemoryLoaded();
     if (!g_task3Manager.getQueue().isEmpty()) return;
@@ -348,18 +423,63 @@ void syncTask2UpdateParcel(const string& parcelID,
                            const string& newParcelStatus,
                            const string& serviceType) {
     using namespace integration;
-    ensureTask4MemoryLoaded();
-    task4_module::Parcel* p4 = task4_module::findParcel(parcelID);
-    if (p4 != NULL) {
-        p4->parcelStatus = newParcelStatus;
-        task4_module::saveParcels();
+    string canonPID = toCanonicalParcelID(parcelID);
+
+    // Task 1 owns the parcel record: the change goes through its status rules, then Parcels.csv is saved.
+    task1::ParcelService& owner = task1::sharedParcelService();
+    task1::ParcelStatus target = task1::ParcelStatus::Pending;
+    bool known = false;
+    for (int i = 0; i < task1::PARCEL_STATUS_COUNT; ++i) {
+        if (task1::toDisplay(static_cast<task1::ParcelStatus>(i)) == newParcelStatus) {
+            target = static_cast<task1::ParcelStatus>(i);
+            known = true;
+        }
+    }
+    const task1::Parcel* current = owner.findById(canonPID);
+    if (!known) {
+        cout << "  [Task 1] Unknown parcel status '" << newParcelStatus << "': parcel left unchanged.\n";
+    } else if (current != NULL && current->status != target) {
+        task1::OpResult changed = task1::OpResult::success();
+        // Task 2 starts a request with ONE step (e.g. Pending -> Ready for Collection). Task 1's table goes
+        // through Processing first, so the parcel takes that stop on the way (both moves go through the rules).
+        if (!task1::isTransitionAllowed(current->status, target) &&
+            task1::isTransitionAllowed(current->status, task1::ParcelStatus::Processing) &&
+            task1::isTransitionAllowed(task1::ParcelStatus::Processing, target)) {
+            changed = owner.changeStatus(canonPID, task1::ParcelStatus::Processing, "");
+        }
+        if (changed.ok) {
+            changed = owner.changeStatus(canonPID, target, "");
+        }
+        if (changed.ok) {
+            task1::saveSharedParcels();
+        } else {
+            cout << "  [Task 1] Status change refused: " << changed.message << "\n";
+        }
     }
 
-    string canonPID = toCanonicalParcelID(parcelID);
+    // Task 1's record is the truth: copy it back into Task 2's and Task 4's views of the parcel.
+    const task1::Parcel* truth = owner.findById(canonPID);
+    string actualStatus = truth != NULL ? task1::toDisplay(truth->status) : newParcelStatus;
+    if (truth != NULL) {
+        task2::ParcelNodeType* mirror2 = g_task2Manager.findParcelById(canonPID);
+        if (mirror2 != NULL) {
+            task2::ParcelNodeType* keepLink = mirror2->link;
+            copyTask1ParcelInto(*truth, *mirror2);
+            mirror2->link = keepLink;
+        }
+    }
+    ensureTask4MemoryLoaded();
+    task4_module::Parcel* p4 = task4_module::findParcel(parcelID);
+    if (p4 != NULL && truth != NULL) {
+        p4->parcelStatus = actualStatus;
+        p4->route        = task1::toDisplay(truth->route);
+        p4->lastUpdated  = toTeamDateTime(truth->lastUpdated);
+    }
+
     const Parcel* existingBST = g_task5Tree.search(canonPID);
     if (existingBST != NULL) {
         Parcel updated = *existingBST;
-        if (isValidStatus(newParcelStatus)) updated.status = newParcelStatus;
+        if (isValidStatus(actualStatus)) updated.status = actualStatus;
         if (isValidServiceType(serviceType)) updated.serviceType = serviceType;
         string msg;
         g_task5Tree.update(canonPID, updated, msg);
@@ -439,171 +559,11 @@ void syncTask2RecordActivity(const string& parcelID,
 
 namespace integration {
 
+// Option 1 of the main menu: the real Task 1 menu, working on the shared Task 1 service (it loads
+// Parcels.csv on entry and saves on every change). Afterwards the other modules are refreshed from it.
 void runIntegratedTask1Bridge() {
-    while (true) {
-        cout << "\n======================================================================\n";
-        cout << "  TASK 1: PARCEL INTAKE, SORTING & PROCESSING MODULE\n";
-        cout << "  (Integrated with Task 1 Validators/StatusRules, CSV & Task 5 BST)\n";
-        cout << "======================================================================\n";
-        cout << "  1. Register a New Arriving Parcel\n";
-        cout << "  2. Display All Registered Parcels & Current Statuses\n";
-        cout << "  3. Search & View Parcel Record by Parcel ID\n";
-        cout << "  4. Sort & Route Incoming Parcel (Update Status via StatusRules)\n";
-        cout << "  5. Run Task 1 Unit Self-Tests (task1::runSelfTests)\n";
-        cout << "  6. Launch Original Task 1 Menu Shell (task1::runTask1Module)\n";
-        cout << "  0. Return to Integrated Main Menu\n";
-        cout << "----------------------------------------------------------------------\n";
-
-        int choice = 0;
-        if (!task2::promptNumber("Enter choice (0-6): ", 0, 6, choice)) return;
-        if (choice == 0) return;
-
-        switch (choice) {
-            case 1: {
-                cout << "\n--- 1. REGISTER A NEW ARRIVING PARCEL ---\n";
-                string parcelID, recID, recName, company, notes;
-                if (!task2::promptLine("  Parcel ID (e.g. P1021): ", parcelID)) break;
-                parcelID = task2::toUpperStr(parcelID);
-                if (!task2::isValidParcelIDFormat(parcelID)) {
-                    cout << "  [ERROR] Invalid Parcel ID format. Use P followed by 4 digits (e.g. P1021).\n";
-                    break;
-                }
-                if (g_task2Manager.findParcelById(parcelID) != NULL) {
-                    cout << "  [ERROR] Duplicate Parcel ID: " << parcelID << " is already registered.\n";
-                    break;
-                }
-                if (!task2::promptLine("  Recipient ID (e.g. REC021): ", recID)) break;
-                recID = task2::toUpperStr(recID);
-                task1::OpResult recCheck = task1::validateRecipientId(recID);
-                if (!recCheck.ok) {
-                    cout << "  [ERROR] " << recCheck.message << "\n";
-                    break;
-                }
-                if (!task2::promptLine("  Recipient Name: ", recName)) break;
-                task1::OpResult nameCheck = task1::validateRecipientName(recName);
-                if (!nameCheck.ok) {
-                    cout << "  [ERROR] " << nameCheck.message << "\n";
-                    break;
-                }
-                if (!task2::promptLine("  Delivery Company (e.g. DHL, Pos Laju, J&T Express): ", company)) break;
-                task1::OpResult compCheck = task1::validateCompany(company);
-                if (!compCheck.ok) {
-                    cout << "  [ERROR] " << compCheck.message << "\n";
-                    break;
-                }
-                cout << "  Select Parcel Type / Category:\n";
-                for (int i = 0; i < PARCEL_TYPE_COUNT; ++i) {
-                    cout << "    " << (i + 1) << ". " << PARCEL_TYPES[i] << "\n";
-                }
-                int ptChoice = 1;
-                if (!task2::promptNumber("  Parcel Type (1-5): ", 1, 5, ptChoice)) break;
-                string pType = PARCEL_TYPES[ptChoice - 1];
-                if (!task2::promptLine("  Remarks (optional): ", notes)) break;
-                if (notes.empty()) notes = "Registered at campus delivery centre";
-
-                string nowStr = task2::currentLocalTimestamp();
-
-                ensureTask4MemoryLoaded();
-                task4_module::Parcel* np = new task4_module::Parcel;
-                np->parcelID        = parcelID;
-                np->recipientID     = recID;
-                np->recipientName   = task1::normalizeName(recName);
-                np->deliveryCompany = company;
-                np->parcelType      = pType;
-                np->arrivalDateTime = nowStr;
-                np->parcelStatus    = "Received";
-                np->route           = "None";                 // not sorted yet
-                np->lastUpdated     = np->arrivalDateTime;
-                np->remarks         = notes;
-                np->next            = NULL;
-                task4_module::appendParcel(np);
-                task4_module::saveParcels();
-
-                g_task2Manager.loadFromCSV();
-                syncParcelsIntoTask5BST();
-                task2::syncTask2RecordActivity(
-                    parcelID, "", "", "Parcel Registration", "ST01",
-                    "", "Received", "", "", "", "",
-                    "New parcel registered at delivery centre", false);
-
-                cout << "  [OK] Parcel " << parcelID << " registered (Status: Received) and synced to CSV, Task 4 & Task 5 BST.\n";
-                break;
-            }
-            case 2: {
-                ensureTask4MemoryLoaded();
-                task4_module::displayParcelList();
-                break;
-            }
-            case 3: {
-                string pid;
-                if (!task2::promptLine("  Enter Parcel ID (e.g. P1001): ", pid)) break;
-                task2::ParcelNodeType* p = g_task2Manager.findParcelById(pid);
-                if (p == NULL) {
-                    cout << "  [NOT FOUND] Parcel '" << pid << "' does not exist.\n";
-                } else {
-                    cout << "\n  Parcel ID        : " << p->parcelID << "\n"
-                         << "  Recipient        : " << p->recipientID << " - " << p->recipientName << "\n"
-                         << "  Delivery Company : " << p->deliveryCompany << "\n"
-                         << "  Parcel Type      : " << p->parcelType << "\n"
-                         << "  Arrival Time     : " << p->arrivalDateTime << "\n"
-                         << "  Current Status   : " << p->parcelStatus << "\n"
-                         << "  Remarks          : " << p->remarks << "\n";
-                }
-                break;
-            }
-            case 4: {
-                string pid;
-                if (!task2::promptLine("  Enter Parcel ID to sort/update (e.g. P1020): ", pid)) break;
-                task2::ParcelNodeType* p = g_task2Manager.findParcelById(pid);
-                if (p == NULL) {
-                    cout << "  [ERROR] Parcel '" << pid << "' does not exist.\n";
-                    break;
-                }
-                cout << "  Current Status of " << p->parcelID << ": " << p->parcelStatus << "\n";
-                cout << "  Select Target Status:\n";
-                for (int i = 0; i < STATUS_COUNT; ++i) {
-                    cout << "    " << (i + 1) << ". " << PARCEL_STATUSES[i] << "\n";
-                }
-                int sChoice = 1;
-                if (!task2::promptNumber("  Target Status (1-10): ", 1, STATUS_COUNT, sChoice)) break;
-                string targetStatusStr = PARCEL_STATUSES[sChoice - 1];
-
-                task1::ParcelStatus fromEnum = task1::ParcelStatus::Received;
-                task1::ParcelStatus toEnum   = task1::ParcelStatus::Pending;
-                for (int i = 0; i < task1::PARCEL_STATUS_COUNT; ++i) {
-                    if (task1::toDisplay(static_cast<task1::ParcelStatus>(i)) == p->parcelStatus)
-                        fromEnum = static_cast<task1::ParcelStatus>(i);
-                    if (task1::toDisplay(static_cast<task1::ParcelStatus>(i)) == targetStatusStr)
-                        toEnum = static_cast<task1::ParcelStatus>(i);
-                }
-                if (!task1::isTransitionAllowed(fromEnum, toEnum)) {
-                    cout << "  [ERROR] Invalid transition from '" << p->parcelStatus << "' to '"
-                         << targetStatusStr << "'. Allowed targets: "
-                         << task1::allowedTargetsText(fromEnum) << "\n";
-                    break;
-                }
-                string prevStatus = p->parcelStatus;
-                p->parcelStatus = targetStatusStr;
-                g_task2Manager.saveToCSV();
-                task2::syncTask2UpdateParcel(p->parcelID, targetStatusStr, "None");
-                task2::syncTask2RecordActivity(
-                    p->parcelID, "", "", "Status Change", "ST01",
-                    prevStatus, targetStatusStr, "", "", "", "",
-                    "Parcel sorted/updated in Task 1", true);
-                cout << "  [OK] Parcel " << p->parcelID << " updated from '" << prevStatus
-                     << "' to '" << targetStatusStr << "'.\n";
-                break;
-            }
-            case 5: {
-                task1::runSelfTests();
-                break;
-            }
-            case 6: {
-                task1::runTask1Module();
-                break;
-            }
-        }
-    }
+    task1::runTask1Module();
+    afterParcelOwnerChanged();
 }
 
 void displaySystemWideDashboard() {
@@ -658,9 +618,16 @@ int main(int argc, char* argv[]) {
         return r1;
     }
 
-    if (!g_task2Manager.loadFromCSV("Parcels.csv", "ServiceRequests.csv")) {
-        std::cout << "[Notice] Parcels.csv / ServiceRequests.csv not found in working directory; starting with empty state.\n";
+    // Task 1 owns the parcel records (Parcels.csv); the other modules read them from Task 1.
+    g_task2Manager.setParcelsManagedExternally(true);
+    task1::OpResult parcelLoad = task1::loadSharedParcels();
+    if (!parcelLoad.ok) {
+        std::cout << "[Task 1] " << parcelLoad.message << "\n";
     }
+    if (!g_task2Manager.loadFromCSV("Parcels.csv", "ServiceRequests.csv")) {
+        std::cout << "[Notice] ServiceRequests.csv not found in working directory; starting with no service requests.\n";
+    }
+    refreshTask2Parcels();
     ensureTask4MemoryLoaded();
     initTask3ResourcesFromCSV();
     syncParcelsIntoTask5BST();
@@ -691,6 +658,7 @@ int main(int argc, char* argv[]) {
                 task4_module::saveActivities();
             }
             g_task2Manager.saveToCSV();
+            task1::saveSharedParcels();
             std::cout << "\nAll CSV records saved. Thank you for using the Smart Campus Parcel System!\n";
             break;
         }
@@ -707,14 +675,16 @@ int main(int argc, char* argv[]) {
                 break;
             case 4:
                 g_task2Manager.saveToCSV();
+                task1::saveSharedParcels();   // Task 4 reads Parcels.csv from disk
                 task4_module::freeAllRecords();
                 while (!task4_module::undoStack.isEmpty()) task4_module::undoStack.pop();
                 task4_module::activityHead = task4_module::activityTail = NULL;
                 g_task4Loaded = false;
                 task4_module::runTask4Standalone();
+                task1::loadSharedParcels();   // Task 4 may have edited Parcels.csv: Task 1 reads it back
                 g_task2Manager.loadFromCSV("Parcels.csv", "ServiceRequests.csv");
                 ensureTask4MemoryLoaded();
-                syncParcelsIntoTask5BST();
+                afterParcelOwnerChanged();
                 break;
             case 5:
                 syncParcelsIntoTask5BST();

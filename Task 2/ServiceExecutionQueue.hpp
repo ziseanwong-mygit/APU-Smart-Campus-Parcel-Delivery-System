@@ -151,6 +151,7 @@ private:
     int nextArrivalSeq;
     string activeParcelCsvPath;
     string activeRequestCsvPath;
+    bool parcelsExternal;   // true in the integrated system: Task 1 owns the parcels, Task 2 only mirrors them
 
     static bool parseLocalTimestamp(const string& value, tm& result) {
         int y, mo, d, h, mi;
@@ -219,7 +220,8 @@ public:
     ServiceRequestManager()
         : head(NULL), tail(NULL), size(0), parcelHead(NULL), parcelTail(NULL),
           parcelSize(0), nextReqNumber(1), nextArrivalSeq(1),
-          activeParcelCsvPath("Parcels.csv"), activeRequestCsvPath("ServiceRequests.csv") {}
+          activeParcelCsvPath("Parcels.csv"), activeRequestCsvPath("ServiceRequests.csv"),
+          parcelsExternal(false) {}
     ~ServiceRequestManager() { clearAll(); }
 
     void clearAll() {
@@ -227,6 +229,18 @@ public:
         while (parcelHead) { ParcelNodeType* n = parcelHead->link; delete parcelHead; parcelHead = n; }
         tail = NULL; parcelTail = NULL; size = 0; parcelSize = 0;
         pendingPQ.clear(); normalActiveQueue.clear();
+    }
+    // Integrated system: Task 1 owns the parcel records and Parcels.csv. Task 2 then neither reads nor writes
+    // that file; it keeps a read/update mirror of the parcels (refilled with insertParcelAtEnd).
+    void setParcelsManagedExternally(bool value) { parcelsExternal = value; }
+    void clearRequests() {
+        while (head) { RequestNodeType* n = head->link; delete head; head = n; }
+        tail = NULL; size = 0;
+        pendingPQ.clear(); normalActiveQueue.clear();
+    }
+    void clearParcels() {
+        while (parcelHead) { ParcelNodeType* n = parcelHead->link; delete parcelHead; parcelHead = n; }
+        parcelTail = NULL; parcelSize = 0;
     }
     const ServicePriorityQueue& getPendingPriorityQueue() const { return pendingPQ; }
     // Kept under its original name for compatibility with main.cpp's dashboard.
@@ -299,25 +313,28 @@ public:
 
     bool loadFromCSV(const string& parcelPath = "Parcels.csv",
                      const string& requestPath = "ServiceRequests.csv") {
-        clearAll(); nextReqNumber = 1; nextArrivalSeq = 1;
+        if (parcelsExternal) clearRequests(); else clearAll();
+        nextReqNumber = 1; nextArrivalSeq = 1;
         activeParcelCsvPath = parcelPath; activeRequestCsvPath = requestPath;
-        ifstream pf(activeParcelCsvPath.c_str());
-        if (!pf.is_open()) { activeParcelCsvPath = "../" + parcelPath; pf.open(activeParcelCsvPath.c_str()); }
-        if (!pf.is_open()) return false;
         string line, f[24]; int n = 0;
-        getline(pf, line);
-        while (getline(pf, line)) {
-            if (trimStr(line).empty()) continue;
-            parseCSV(line, f, 24, n);
-            if (n >= 10) {
-                ParcelNodeType p;
-                p.parcelID=f[0]; p.recipientID=f[1]; p.recipientName=f[2];
-                p.deliveryCompany=f[3]; p.parcelType=f[4];
-                p.arrivalDateTime=f[5]; p.parcelStatus=f[6]; p.route=f[7]; p.lastUpdated=f[8]; p.remarks=f[9]; p.link=NULL;
-                insertParcelAtEnd(p);
+        if (!parcelsExternal) {
+            ifstream pf(activeParcelCsvPath.c_str());
+            if (!pf.is_open()) { activeParcelCsvPath = "../" + parcelPath; pf.open(activeParcelCsvPath.c_str()); }
+            if (!pf.is_open()) return false;
+            getline(pf, line);
+            while (getline(pf, line)) {
+                if (trimStr(line).empty()) continue;
+                parseCSV(line, f, 24, n);
+                if (n >= 10) {
+                    ParcelNodeType p;
+                    p.parcelID=f[0]; p.recipientID=f[1]; p.recipientName=f[2];
+                    p.deliveryCompany=f[3]; p.parcelType=f[4];
+                    p.arrivalDateTime=f[5]; p.parcelStatus=f[6]; p.route=f[7]; p.lastUpdated=f[8]; p.remarks=f[9]; p.link=NULL;
+                    insertParcelAtEnd(p);
+                }
             }
+            pf.close();
         }
-        pf.close();
 
         ifstream rf(activeRequestCsvPath.c_str());
         if (!rf.is_open()) { activeRequestCsvPath = "../" + requestPath; rf.open(activeRequestCsvPath.c_str()); }
@@ -376,6 +393,7 @@ public:
                << csvEscape(r.assignedResourceID) << ',' << r.arrivalSeq << '\n';
         }
         ro.close(); if (!ro) return false;
+        if (parcelsExternal) return true;   // Task 1 writes Parcels.csv
 
         ofstream po(parcelTarget.c_str());
         if (!po.is_open()) return false;

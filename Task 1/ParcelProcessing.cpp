@@ -112,6 +112,27 @@ OpResult ParcelService::transitionTo(Parcel& parcel, ParcelStatus newStatus, con
     return OpResult::success("Parcel " + parcel.parcelId + ": " + toDisplay(oldStatus) + " -> " + toDisplay(newStatus));
 }
 
+// ---------------------------------------------------------------- used by the other modules
+OpResult ParcelService::changeStatus(const string& parcelId, ParcelStatus newStatus, const string& note) {
+    Parcel* parcel = findMutable(parcelId);
+    if (parcel == nullptr) {
+        return OpResult::fail(notFoundMessage(parcelId));
+    }
+    const Route oldRoute = parcel->route;
+    if (newStatus == ParcelStatus::Pending && (oldRoute == Route::None || oldRoute == Route::Hold)) {
+        parcel->route = suggestRoute(*parcel);   // a Pending parcel must have a real route
+    }
+    const OpResult result = transitionTo(*parcel, newStatus, note);
+    if (!result.ok) {
+        parcel->route = oldRoute;
+    }
+    return result;
+}
+
+ParcelList ParcelService::allParcels() const {
+    return m_registry.snapshot();
+}
+
 // ---------------------------------------------------------------- sorting incoming parcels
 OpResult ParcelService::peekNextIncoming(const Parcel*& out) const {
     out = nullptr;
