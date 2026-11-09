@@ -1,5 +1,4 @@
-// Task1MenuMaintain.hpp
-// Purpose: menu 4 "Update / remove parcels" (kept in its own file so Task1Menu.cpp stays short).
+// Task1MenuMaintain.hpp - menu 4 "Update / remove parcels" (its own file so Task1Menu.cpp stays short).
 #pragma once
 
 #include "ParcelService.hpp"

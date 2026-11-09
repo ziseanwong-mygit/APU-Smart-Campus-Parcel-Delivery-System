@@ -1,13 +1,7 @@
-// ParcelProcessing.cpp
-// Purpose: the sort-and-process part of ParcelService (R3): the single status-change method
-// transitionTo, sorting incoming parcels, the priority heap, processing and completing parcels,
-// holding, and the invariant self-check. Same class as ParcelService.cpp, split to keep files short.
-//
-// Structure rules (DESIGN.md section 6), kept by transitionTo and nothing else:
-//   I2  status Received  <=> the parcel is in the intake queue
-//   I3  status Pending   <=> the parcel is in the priority heap
-//   I4  any other status <=> in neither
-//   I5  entering a final status pushes one archive entry
+// ParcelProcessing.cpp - the sort-and-process part of ParcelService (R3): the single status-change method
+// transitionTo, sorting incoming parcels, the priority heap, processing, completing and holding parcels.
+// Rules kept by transitionTo and nothing else: Received <=> in the intake queue; Pending <=> in the heap;
+// any other status <=> in neither; entering a final status pushes one archive entry.
 #include "ParcelService.hpp"
 
 #include "Config.hpp"
@@ -22,8 +16,7 @@ namespace task1 {
 
 namespace {
 
-// Adds `note` after the existing remarks ("old; note"). If the result would be longer than the limit, the
-// old text is REPLACED by the note (cut to fit) rather than overflowing the field.
+// Adds `note` after the existing remarks ("old; note"); if that is too long, the note replaces the old text.
 string appendRemark(const string& existing, const string& note) {
     if (note.empty()) {
         return existing;
@@ -73,9 +66,9 @@ OpResult ParcelService::transitionTo(Parcel& parcel, ParcelStatus newStatus, con
     }
     // 3. Leave the structure that holds the parcel in its old status.
     if (oldStatus == ParcelStatus::Received) {
-        m_intakeQueue.remove(&parcel);       // O(1) when it is at the front, which is the normal case
+        m_intakeQueue.remove(&parcel);
     } else if (oldStatus == ParcelStatus::Pending && !alreadyOutOfHeap) {
-        m_processingQueue.remove(&parcel);   // O(n) find + O(log n) repair
+        m_processingQueue.remove(&parcel);
     }
     // 4. Update the record.
     const string oldRemarks = parcel.remarks;
@@ -92,8 +85,7 @@ OpResult ParcelService::transitionTo(Parcel& parcel, ParcelStatus newStatus, con
         entered = m_processingQueue.insert(&parcel);
     }
     if (!entered) {
-        // Only possible when memory runs out. Undo the record change and put the parcel back where it was
-        // (best effort: a parcel that was in the middle of the intake queue rejoins at the back).
+        // Only when memory runs out: undo the record change and put the parcel back (best effort).
         parcel.status = oldStatus;
         parcel.lastUpdated = oldUpdated;
         parcel.remarks = oldRemarks;
@@ -129,7 +121,7 @@ OpResult ParcelService::checkStatusChange(const string& parcelId, ParcelStatus n
     }
     if (isTransitionAllowed(parcel->status, ParcelStatus::Processing) &&
         isTransitionAllowed(ParcelStatus::Processing, newStatus)) {
-        return OpResult::success();   // takes the Processing stop on the way
+        return OpResult::success();
     }
     return OpResult::fail("Cannot change Parcel " + parcel->parcelId + " from " + toDisplay(parcel->status) +
                           " to " + toDisplay(newStatus) + ". Allowed: " + allowedTargetsText(parcel->status) + ".");
@@ -145,7 +137,7 @@ OpResult ParcelService::changeStatus(const string& parcelId, ParcelStatus newSta
         return OpResult::success("Parcel " + parcel->parcelId + " is already " + toDisplay(newStatus));
     }
     if (!isTransitionAllowed(parcel->status, newStatus)) {
-        const OpResult stop = transitionTo(*parcel, ParcelStatus::Processing, "");   // checked above
+        const OpResult stop = transitionTo(*parcel, ParcelStatus::Processing, "");
         if (!stop.ok) {
             return stop;
         }
@@ -213,7 +205,7 @@ OpResult ParcelService::sortNextIncoming(Route chosen, const string& reason) {
     if (needsReason) {
         const OpResult reasonOk = validateReason(reason);
         if (!reasonOk.ok) {
-            return reasonOk;   // nothing has changed: the parcel stays at the front
+            return reasonOk;
         }
     }
     front->route = route;
@@ -245,7 +237,7 @@ int ParcelService::sortAllIncoming(int& routedCount, int& heldCount) {
 // ---------------------------------------------------------------- pending list and processing
 ParcelList ParcelService::listPending() const {
     int count = 0;
-    Parcel** sorted = m_processingQueue.toSortedArray(count);   // a copy: the heap itself is not touched
+    Parcel** sorted = m_processingQueue.toSortedArray(count);
     ParcelList list(count);
     for (int i = 0; i < count; ++i) {
         list.items[i] = sorted[i];
@@ -263,7 +255,7 @@ OpResult ParcelService::processNext(const Parcel*& selected) {
     // extractTop already took the parcel out of the heap, so transitionTo must not remove it again.
     const OpResult result = transitionTo(*top, ParcelStatus::Processing, "", true);
     if (!result.ok) {
-        m_processingQueue.insert(top);   // cannot normally happen; keep the parcel pending if it does
+        m_processingQueue.insert(top);
         return result;
     }
     selected = top;
@@ -283,7 +275,7 @@ OpResult ParcelService::completeProcessing(const string& parcelId, const string&
         return OpResult::fail(name + " is already " + toDisplay(parcel->status) + ": processing is complete.");
     }
     if (parcel->status != ParcelStatus::Processing) {
-        string advice = "process it first";                       // Pending
+        string advice = "process it first";
         if (parcel->status == ParcelStatus::Received) {
             advice = "sort and process it first";
         } else if (parcel->status == ParcelStatus::OnHold) {
@@ -343,7 +335,7 @@ OpResult ParcelService::releaseHold(const string& parcelId) {
     }
     const Route oldRoute = parcel->route;
     if (oldRoute != Route::ReturnToSender) {
-        parcel->route = suggestRoute(*parcel);   // the Hold route ends here; the parcel is sorted again
+        parcel->route = suggestRoute(*parcel);
     }
     const OpResult result = transitionTo(*parcel, ParcelStatus::Pending, "");
     if (!result.ok) {
@@ -352,7 +344,7 @@ OpResult ParcelService::releaseHold(const string& parcelId) {
     return result;
 }
 
-// ---------------------------------------------------------------- counts and the self-check
+// ---------------------------------------------------------------- counts
 int ParcelService::pendingCount() const {
     return m_processingQueue.size();
 }

@@ -1,8 +1,6 @@
-// ParcelMaintenance.cpp
-// Purpose: the update-or-remove part of ParcelService (R4): editing parcel details, the status verbs
-// (collect, return, cancel, report missing) and removing a record. Same class as ParcelService.cpp.
-// The status verbs only decide whether the request makes sense; the change itself is made by
-// transitionTo (ParcelProcessing.cpp), so no status is ever assigned here.
+// ParcelMaintenance.cpp - the update-or-remove part of ParcelService (R4): editing details, the status verbs
+// (collect, return, cancel, report missing) and removing a record. The verbs only decide whether the request makes
+// sense; the change itself is made by transitionTo, so no status is assigned here.
 #include "ParcelService.hpp"
 
 #include "DateTimeUtil.hpp"
@@ -34,8 +32,7 @@ OpResult validateEdit(const ParcelEdit& edit) {
     return errors.empty() ? OpResult::success() : OpResult::fail(errors);
 }
 
-// A copy of `parcel` with the requested (already validated) changes applied and cleaned.
-// The original is not touched, so nothing is half-changed if a later check fails.
+// A copy of `parcel` with the validated changes applied; the original is untouched, so nothing is half-changed.
 Parcel buildUpdated(const Parcel& parcel, const ParcelEdit& edit) {
     Parcel updated = parcel;
     if (edit.setName) {
@@ -115,15 +112,11 @@ OpResult ParcelService::updateParcelDetails(const string& parcelId, const Parcel
 }
 
 OpResult ParcelService::applyEdit(Parcel& parcel, const Parcel& updated, const string& changed) {
-    // A heap puts each element in its place when it is inserted, using its priority at that moment. A Pending
-    // parcel's priority depends on its type and arrival time, so editing those IN PLACE would leave the parcel
-    // in the wrong position and later extractions would come out in the wrong order. So the parcel is taken
-    // out of the heap first and inserted again afterwards, which recomputes its position.
+    // A heap places an element by its priority when it is inserted. A Pending parcel's priority depends on its type and
+    // arrival time, so an in-place edit would leave it misplaced: it is taken out of the heap and inserted again.
     const bool priorityChanges = parcel.status == ParcelStatus::Pending &&
                                  (updated.type != parcel.type || updated.arrivalDateTime != parcel.arrivalDateTime);
-    // The route follows a new type only if it is the route the rules would have SUGGESTED for the old type
-    // (a Standard parcel sent to collection becomes a Fragile one sent to special handling). A route that staff
-    // chose themselves (e.g. a forced delivery, a return, a hold) is never changed by an edit.
+    // The route follows a new type only if it was the route the rules suggested for the old type; a staff-chosen route is never changed.
     const bool routeFollowsType = updated.type != parcel.type && parcel.route != Route::None &&
                                   parcel.route == suggestRoute(parcel);
     const Parcel before = parcel;
@@ -136,7 +129,7 @@ OpResult ParcelService::applyEdit(Parcel& parcel, const Parcel& updated, const s
         parcel.route = suggestRoute(parcel);
     }
     if (priorityChanges && !m_processingQueue.insert(&parcel)) {
-        copyEditableFields(parcel, before);       // out of memory: undo the edit and put the parcel back
+        copyEditableFields(parcel, before);
         parcel.route = before.route;
         m_processingQueue.insert(&parcel);
         return OpResult::fail("Parcel " + parcel.parcelId + " could not be edited (out of memory).");
@@ -172,9 +165,9 @@ OpResult ParcelService::markReturned(const string& parcelId, const string& reaso
     if (!reasonOk.ok) {
         return reasonOk;
     }
-    const OpResult result = transitionTo(*parcel, ParcelStatus::Returned, trim(reason));   // the table decides who may be returned
+    const OpResult result = transitionTo(*parcel, ParcelStatus::Returned, trim(reason));
     if (result.ok) {
-        parcel->route = Route::ReturnToSender;   // keep route and status consistent for reports and saved files
+        parcel->route = Route::ReturnToSender;
     }
     return result;
 }
@@ -188,7 +181,7 @@ OpResult ParcelService::cancelParcel(const string& parcelId, const string& reaso
     if (!reasonOk.ok) {
         return reasonOk;
     }
-    return transitionTo(*parcel, ParcelStatus::Cancelled, trim(reason));   // leaves the queue or heap it was in
+    return transitionTo(*parcel, ParcelStatus::Cancelled, trim(reason));
 }
 
 OpResult ParcelService::reportMissing(const string& parcelId, const string& note) {
@@ -222,7 +215,7 @@ OpResult ParcelService::removeRecord(const string& parcelId) {
         return allowed;
     }
     Parcel* parcel = findMutable(parcelId);
-    const string id = parcel->parcelId;   // the registry deletes the parcel, so keep the ID for the message
+    const string id = parcel->parcelId;
     if (parcel->status == ParcelStatus::Received) {
         m_intakeQueue.remove(parcel);
     }

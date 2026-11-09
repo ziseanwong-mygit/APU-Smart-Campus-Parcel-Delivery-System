@@ -1,10 +1,6 @@
-// ParcelStorage.cpp
-// Purpose: implementation of the native parcel CSV save/load (see ParcelStorage.hpp).
-//
-// NOTE for the Decision log: parseNativeRow below assigns Parcel::status directly. That is deliberate and
-// allowed: loading a file RESTORES a saved state, it does not change one, so there is no transition to
-// check (the file may legitimately contain a parcel that is already Processing). Every real status CHANGE
-// still goes through ParcelService::transitionTo.
+// ParcelStorage.cpp - parcel CSV save/load (see ParcelStorage.hpp).
+// parseNativeRow assigns Parcel::status directly on purpose: loading RESTORES a saved state (even one already
+// Processing). Every real status CHANGE still goes through ParcelService::transitionTo.
 #include "ParcelStorage.hpp"
 
 #include <cctype>
@@ -20,18 +16,15 @@ namespace task1 {
 
 namespace {
 
-// The file is the team's shared Parcels.csv (10 columns, Task 1's parcel record is the base). Task 1 is its only
-// writer. Dates are local time "YYYY-MM-DD hh:mm"; inside Task 1 they are "YYYY-MM-DDThh:mm:ssZ" text (the same
-// digits, nothing is converted). Type, status and route use the display names ("Standard Parcel",
-// "Ready for Collection", "Return to Sender"); the upper-case tokens are still accepted when reading.
-// A blank Route or LastUpdated is allowed (the route is rebuilt after loading; last-updated = arrival time).
+// File format: the team's shared Parcels.csv (10 columns). Dates are local time "YYYY-MM-DD hh:mm" in the file and
+// "YYYY-MM-DDThh:mm:ssZ" text inside Task 1 (same digits). Type, status and route use display names ("Standard Parcel",
+// "Ready for Collection"); upper-case tokens are still accepted. A blank Route or LastUpdated is allowed.
 constexpr int PARCEL_FIELD_COUNT = 10;
 const char* const HEADER_LINE =
     "ParcelID,RecipientID,RecipientName,DeliveryCompany,ParcelType,ArrivalDateTime,ParcelStatus,Route,LastUpdated,Remarks";
 const char* const UTF8_BOM = "\xEF\xBB\xBF";   // some editors put these 3 bytes at the start of a file
 
-// Last line of defence: a field must never contain a comma, a quote or a control character. The
-// Validator already refuses them, so this only changes anything for a record that bypassed it.
+// A field must never contain a comma, quote or control character (the Validator already refuses them; this is a last guard).
 string csvSafe(const string& text) {
     string out = text;
     for (size_t i = 0; i < out.size(); ++i) {
@@ -103,7 +96,7 @@ bool parseNativeRow(const string raw[], Parcel& parcel, string& reason) {
     if (problem(validateParcelId(f[0]), reason) || problem(validateRecipientId(f[1]), reason) ||
         problem(validateRecipientName(f[2]), reason) || problem(validateCompany(f[3]), reason) ||
         problem(validateArrival(f[5], false), reason) || problem(validateRemarks(f[9]), reason)) {
-        return false;   // false = a saved file is never rejected for a "future" arrival time
+        return false;
     }
     if (!parseType(f[4], parcel.type)) {
         reason = "Invalid parcel type '" + f[4] + "'";
@@ -117,7 +110,7 @@ bool parseNativeRow(const string raw[], Parcel& parcel, string& reason) {
     parcel.recipientId = normalizeRecipientId(f[1]);
     parcel.recipientName = normalizeName(f[2]);
     parcel.deliveryCompany = collapseSpaces(f[3]);
-    normalizeDateTimeInput(f[5], parcel.arrivalDateTime);   // checked by validateArrival above
+    normalizeDateTimeInput(f[5], parcel.arrivalDateTime);
     if (f[7].empty()) {
         parcel.route = Route::None;   // repairRoute rebuilds it after loading
     } else if (!parseRoute(f[7], parcel.route)) {
@@ -207,7 +200,7 @@ OpResult loadParcels(const string& path, ParcelCallback onParcel, void* context,
         }
         const int count = splitOnComma(line, fields, PARCEL_FIELD_COUNT);
         if (equalsIgnoreCase(trim(fields[0]), "parcelId")) {
-            continue;   // the header row
+            continue;
         }
         ++report.rowsRead;
         string message;
@@ -217,7 +210,7 @@ OpResult loadParcels(const string& path, ParcelCallback onParcel, void* context,
             message = "expected " + to_string(PARCEL_FIELD_COUNT) + " columns but found " + to_string(count);
         } else if (parseNativeRow(fields, parcel, message)) {
             message.clear();
-            accepted = onParcel(parcel, context, message);   // the callback explains a refusal in `message`
+            accepted = onParcel(parcel, context, message);
         }
         report.recordRow(lineNumber, accepted, message);
     }

@@ -1,6 +1,4 @@
-// Parcel.cpp
-// Purpose: enum <-> text tables and the ParcelList holder. Each enum has two parallel arrays
-// (display text, CSV token) indexed by the enum's integer value, so the order must match the enum.
+// Parcel.cpp - enum <-> text tables (parallel arrays indexed by the enum value, so their order must match the enum) and ParcelList.
 #include "Parcel.hpp"
 
 #include "StringUtil.hpp"
@@ -86,7 +84,7 @@ bool fromToken(const string& token, Route& out) {
 
 ParcelList::ParcelList(int n) : items(nullptr), count(n > 0 ? n : 0) {
     if (count > 0) {
-        items = new Parcel*[count]();   // () sets every pointer to nullptr
+        items = new Parcel*[count]();
     }
 }
 

@@ -1,10 +1,6 @@
-// ParcelSort.hpp
-// Purpose: ordering rules for parcel listings (pure functions, no I/O) and sortParcels, which sorts a
-// ParcelList with the hand-written merge sort of Sorting.hpp.
-//
-// EVERY comparator ends with the unique Parcel ID, so two different parcels are never "equal": the order
-// is a total order and the sorted result is the same on every run (and descending is exactly the reverse
-// of ascending).
+// ParcelSort.hpp - ordering rules for parcel listings and sortParcels (the hand-written merge sort of Sorting.hpp).
+// EVERY comparator ends with the unique Parcel ID, so the order is total and deterministic (descending is exactly the
+// reverse of ascending).
 #pragma once
 
 #include "Parcel.hpp"
@@ -21,9 +17,7 @@ bool lessByStatus(Parcel* const& a, Parcel* const& b);    // status text A-Z (Ca
 
 enum class SortKey { Arrival, ParcelId, RecipientName, Company, Status };
 
-// Sorts the list in place by the chosen key. Only the pointers move; no parcel is touched.
-// Descending is the ascending order reversed in one extra pass, which is exact because of the total order.
-// O(n log n) (merge sort) + O(n) for the reversal.
+// Sorts the list in place by the chosen key (only pointers move). Descending = ascending reversed in one extra pass.   O(n log n)
 void sortParcels(ParcelList& list, SortKey key, bool ascending);
 
 }  // namespace task1

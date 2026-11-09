@@ -1,6 +1,4 @@
-// Task1MenuData.cpp
-// Purpose: automatic persistence for the menus - start-up loading and autosave (see Task1MenuData.hpp).
-// There is no menu for it; saving and loading are done by ParcelService.
+// Task1MenuData.cpp - automatic persistence for the menus: start-up load and autosave (no menu; ParcelService does the work).
 #include "Task1MenuData.hpp"
 
 #include <fstream>
@@ -14,8 +12,7 @@ namespace task1 {
 
 namespace {
 
-// The data file in use: DATA_FILE_PATH unless main() was given --data <path>. A function-local static, so there
-// is no global variable to initialise before main.
+// The data file in use: DATA_FILE_PATH unless main() was given --data <path> (a function-local static, so no global).
 string& currentDataPath() {
     static string path = DATA_FILE_PATH;
     return path;
@@ -23,8 +20,7 @@ string& currentDataPath() {
 
 constexpr int MAX_WARNINGS_SHOWN = 5;   // warnings printed after a load (the report keeps up to 20)
 
-// Copies a file byte for byte. Used to keep the original of a parcel file that had unreadable rows, because
-// the next autosave rewrites the file without them. Returns false if the copy could not be made.
+// Copies a file byte for byte, to keep the original of a parcel file that had unreadable rows (the next autosave rewrites it).
 bool copyFile(const string& from, const string& to) {
     ifstream in(from.c_str(), ios::binary);
     ofstream out(to.c_str(), ios::binary);
@@ -33,7 +29,7 @@ bool copyFile(const string& from, const string& to) {
     }
     out << in.rdbuf();
     out.flush();
-    return static_cast<bool>(out) || in.peek() == EOF;   // an empty source copies as an empty file
+    return static_cast<bool>(out) || in.peek() == EOF;
 }
 
 }  // namespace

@@ -12,19 +12,18 @@ struct OpResult {
     bool ok;
     string message;
 
-    // Builds a successful result. Params: m - optional info text. Returns: OpResult with ok = true.
+    // Builds a successful result (optional info text).
     static OpResult success(const string& m = "") {
         return OpResult{true, m}; 
     }
 
-    // Builds a failed result. Params: m - reason shown to the user. Returns: OpResult with ok = false.
+    // Builds a failed result with the reason shown to the user.
     static OpResult fail(const string& m) { 
         return OpResult{false, m}; 
     }
 };
 
-// Adds the message of a failed result to `errors`, one problem per line. A successful result adds
-// nothing. Used to collect ALL the problems of an input before reporting them.
+// Adds the message of a failed result to `errors`, one problem per line (to collect ALL problems of an input).
 inline void appendError(string& errors, const OpResult& result) {
     if (result.ok) {
         return;

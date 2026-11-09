@@ -1,15 +1,7 @@
-// ParcelPersistence.cpp
-// Purpose: the save / load part of ParcelService (same class as ParcelService.cpp). The file
-// format is handled by ParcelStorage; this file decides which loaded parcels are
-// accepted and rebuilds every data structure from the registry.
-//
-// Loading RESTORES a recorded state, so it does not call transitionTo (see the note in ParcelStorage.cpp).
-// The structures are always rebuilt from the registry in one place (rebuildStructures), so a load and a
-// merge end in exactly the same, consistent state:
-//   Received parcels  -> intake queue, in arrival order (the queue is FIFO)
-//   Pending parcels   -> priority heap (the heap orders itself)
-//   final statuses    -> archive stack, oldest update first, so the newest ends on top
-//   last N arrivals   -> recent-registrations circular queue
+// ParcelPersistence.cpp - the save / load part of ParcelService. ParcelStorage handles the file format; this file
+// decides which loaded parcels are accepted and rebuilds every structure from the registry (rebuildStructures), so a
+// load always ends in a consistent state: Received -> intake queue (arrival order), Pending -> heap, final statuses ->
+// archive stack (oldest first, newest on top), last N arrivals -> recent buffer. Loading RESTORES a state, so it does not use transitionTo.
 #include "ParcelService.hpp"
 
 #include "Config.hpp"
@@ -25,15 +17,13 @@ namespace task1 {
 
 namespace {
 
-// Archive order: oldest update first, then Parcel ID (a total order, so the rebuilt stack is the same
-// every time).
+// Archive order: oldest update first, then Parcel ID (a total order, so the rebuilt stack is always the same).
 bool lessByOldestUpdate(Parcel* const& a, Parcel* const& b) {
     const int byTime = compareIso(a->lastUpdated, b->lastUpdated);
     return byTime != 0 ? byTime < 0 : a->parcelId < b->parcelId;
 }
 
-// A Pending parcel must have a route that sorting could have given it; a Received parcel has no route yet.
-// Anything else in a file is repaired and reported. Returns the warning text, or "" if nothing was wrong.
+// A Pending parcel needs a route sorting could have given it; a Received parcel has none. Anything else is repaired and reported.
 string repairRoute(Parcel& parcel) {
     if (parcel.status == ParcelStatus::Pending) {
         const Route r = parcel.route;
@@ -62,7 +52,7 @@ struct ParcelService::LoadContext {
 // ---------------------------------------------------------------- saving
 OpResult ParcelService::saveToFile(const string& path) const {
     ParcelList all = m_registry.snapshot();
-    mergeSort(all.items, all.count, lessByArrival);   // a stable, readable file order (oldest arrival first)
+    mergeSort(all.items, all.count, lessByArrival);
     return saveParcels(path, all);
 }
 
@@ -87,14 +77,14 @@ bool ParcelService::acceptLoaded(const Parcel& parcel, string& message) {
         message = recipientOk.message;
         return false;
     }
-    Parcel* stored = new Parcel(parcel);   // the registry takes ownership below
+    Parcel* stored = new Parcel(parcel);
     message = repairRoute(*stored);
     if (!m_registry.insert(stored)) {
-        delete stored;   // cannot happen after the duplicate check, but never leak
+        delete stored;
         message = "Parcel " + parcel.parcelId + " could not be stored";
         return false;
     }
-    noteIdUsed(stored->parcelId);   // keeps the ID counter ahead of every loaded P####
+    noteIdUsed(stored->parcelId);
     return true;
 }
 
@@ -116,10 +106,10 @@ OpResult ParcelService::rebuildStructures() {
     bool ok = true;
     int finalCount = 0;
     ParcelList all = m_registry.snapshot();
-    mergeSort(all.items, all.count, lessByArrival);   // arrival, then ID: the same total order as intake
+    mergeSort(all.items, all.count, lessByArrival);
     for (int i = 0; i < all.count; ++i) {
         Parcel* p = all.at(i);
-        m_recentRegistrations.enqueueOverwrite(p);   // overwrites the oldest, so the last N arrivals remain
+        m_recentRegistrations.enqueueOverwrite(p);
         if (p->status == ParcelStatus::Received) {
             ok = m_intakeQueue.enqueue(p) && ok;
         } else if (p->status == ParcelStatus::Pending) {
@@ -145,13 +135,13 @@ OpResult ParcelService::rebuildStructures() {
 
 OpResult ParcelService::finishLoad(const OpResult& readResult, const LoadReport& report, LoadContext& context) {
     if (!readResult.ok) {
-        return readResult;   // nothing was cleared unless a row had already been accepted
+        return readResult;
     }
     if (context.clearFirst && report.fileFound) {
-        clearAllParcels();   // the file was readable but held no valid row: "replace" still means "start empty"
+        clearAllParcels();
     }
     const OpResult rebuilt = rebuildStructures();
-    return rebuilt.ok ? readResult : rebuilt;   // readResult may carry the "no file yet" message
+    return rebuilt.ok ? readResult : rebuilt;
 }
 
 OpResult ParcelService::loadFromFile(const string& path, bool replace, LoadReport& report) {

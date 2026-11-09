@@ -1,11 +1,8 @@
-// Task1Api.cpp
-// Purpose: implements the public entry point of the Task 1 module.
+// Task1Api.cpp - the public entry point of the Task 1 module.
 #include "Task1Api.hpp"
 
-// The team's integration main.cpp includes only a few of Task 1's .cpp files (Parcel, StatusRules,
-// StringUtil, DateTimeUtil, Validator, InputHelper, Task1Menu, Task1Api, SelfTest) and compiles everything as
-// ONE file. The rest of the module is pulled in here so that build still links. (Task1Api.cpp is always
-// included once, after the files above.)
+// The team's main.cpp includes only some Task 1 .cpp files and compiles everything as ONE file, so the rest of the
+// module is included here to keep that build linking (Task1Api.cpp is included once, after the others).
 #include "ParcelRegistry.cpp"
 #include "ParcelRules.cpp"
 #include "ParcelSort.cpp"
@@ -43,7 +40,7 @@ void saveSharedParcels() {
 }
 
 int runTask1Module() {
-    runMainMenu(sharedParcelService());   // loads the saved data first and saves on exit
+    runMainMenu(sharedParcelService());
     return 0;
 }
 

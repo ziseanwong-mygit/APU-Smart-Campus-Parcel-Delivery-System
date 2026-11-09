@@ -1,5 +1,4 @@
-// InputHelper.cpp
-// Purpose: safe console input and simple ASCII layout helpers.
+// InputHelper.cpp - safe console input and simple ASCII layout helpers.
 
 #include <iostream>
 
@@ -13,9 +12,9 @@ bool readLine(const string& prompt, string& out) {
     cout << prompt;
     string line;
     if (!getline(cin, line)) {
-        return false;   // EOF or broken stream
+        return false;
     }
-    out = trim(line);   // trim also drops the '\r' of Windows line endings
+    out = trim(line);
     return true;
 }
 
@@ -53,7 +52,7 @@ bool readValidated(const string& prompt, OpResult (*validator)(const string&),
     string line;
     while (readLine(prompt, line)) {
         if (allowCancel && equalsIgnoreCase(line, "x")) {
-            return false;   // user cancelled
+            return false;
         }
         const OpResult check = validator(line);
         if (check.ok) {

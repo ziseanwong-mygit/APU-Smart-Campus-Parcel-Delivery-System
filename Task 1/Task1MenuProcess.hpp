@@ -1,5 +1,4 @@
-// Task1MenuProcess.hpp
-// Purpose: menu 3 "Sort & process incoming" (kept in its own file so Task1Menu.cpp stays short).
+// Task1MenuProcess.hpp - menu 3 "Sort & process incoming" (its own file so Task1Menu.cpp stays short).
 #pragma once
 
 #include "ParcelService.hpp"

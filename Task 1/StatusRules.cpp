@@ -1,9 +1,5 @@
-// StatusRules.cpp
-// Purpose: the status transition table.
-//
-// Why a 2-D bool array? There are only 10 x 10 status pairs, so a table indexed by [from][to]
-// answers "is this change legal?" in O(1) and the whole rule set can be read in one place
-// (fillTable), instead of being scattered across if/else chains.
+// StatusRules.cpp - the status transition table. A 10 x 10 bool table [from][to] answers "is this change legal?" in O(1)
+// and keeps the whole rule set readable in one place (fillTable) instead of scattered if/else chains.
 #include "StatusRules.hpp"
 using namespace std;
 
@@ -33,11 +29,10 @@ private:
         m_allowed[static_cast<int>(from)][static_cast<int>(to)] = true;
     }
 
-    // One line per source status, exactly as in DESIGN.md section 3.
-    // Terminal statuses (Collected, Returned, Missing, Cancelled) have no line: nothing leaves them.
+    // One line per source status (DESIGN.md section 3). Final statuses have no line: nothing leaves them.
     void fillTable() {
         using S = ParcelStatus;
-        // Received -> Pending / OnHold are only done by the sort step (enforced in the service, Phase 7).
+        // Received -> Pending / OnHold are only done by the sort step (enforced in the service).
         allow(S::Received, S::Pending);
         allow(S::Received, S::OnHold);
         allow(S::Received, S::Cancelled);
@@ -71,7 +66,7 @@ private:
         allow(S::OutForDelivery, S::Missing);
     }
 
-    bool m_allowed[PARCEL_STATUS_COUNT][PARCEL_STATUS_COUNT] = {};   // all false: a move is legal only if listed
+    bool m_allowed[PARCEL_STATUS_COUNT][PARCEL_STATUS_COUNT] = {};
 };
 
 // Built once, on first use.

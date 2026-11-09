@@ -1,5 +1,4 @@
-// DateTimeUtil.cpp
-// Purpose: implementation of the UTC ISO-8601 helpers (no <chrono>, no regex: plain character checks).
+// DateTimeUtil.cpp - UTC ISO-8601 helpers (no <chrono>, no regex: plain character checks).
 #include "DateTimeUtil.hpp"
 
 #include <cctype>
@@ -28,7 +27,7 @@ int daysInMonth(int year, int month) {
     if (month == 2 && isLeapYear(year)) {
         return 29;
     }
-    return DAYS[month - 1];   // caller guarantees 1 <= month <= 12
+    return DAYS[month - 1];
 }
 
 // Reads 'len' digits starting at pos into out. Returns false if any character is not a digit.
@@ -43,8 +42,7 @@ bool readDigits(const string& s, size_t pos, size_t len, int& out) {
     return true;
 }
 
-// Thread-safe, portable local-time conversion (MSVC has localtime_s, other compilers have localtime_r).
-// The team files all use local time, so "now" must be local too (it is compared with arrival times).
+// Portable local-time conversion (localtime_s on MSVC, localtime_r elsewhere); "now" is local time to match the team files.
 bool toUtcTm(time_t t, tm& out) {
 #ifdef _WIN32
     return localtime_s(&out, &t) == 0;
@@ -58,7 +56,7 @@ bool toUtcTm(time_t t, tm& out) {
 string nowUtcIso() {
     tm parts = {};
     if (!toUtcTm(time(nullptr), parts)) {
-        return "2000-01-01T00:00:00Z";   // cannot happen on a working system; keeps the result valid
+        return "2000-01-01T00:00:00Z";
     }
     char buffer[ISO_LENGTH + 1];
     snprintf(buffer, sizeof(buffer), "%04d-%02d-%02dT%02d:%02d:%02dZ",
@@ -97,8 +95,7 @@ bool normalizeDateTimeInput(const string& in, string& isoOut) {
     } else if (text.size() == LONG_INPUT_LENGTH && text[10] == ' ') {    // "YYYY-MM-DD hh:mm:ss"
         candidate = text.substr(0, 10) + "T" + text.substr(11) + "Z";
     }
-    // Anything else is tested as-is, so only the canonical form can pass. isValidIsoUtc checks every
-    // character, so a bad separator or a missing leading zero (e.g. "9:15") is still rejected.
+    // Anything else is tested as-is, so only the canonical form can pass.
     if (!isValidIsoUtc(candidate)) {
         return false;
     }
@@ -107,9 +104,8 @@ bool normalizeDateTimeInput(const string& in, string& isoOut) {
 }
 
 int compareIso(const string& a, const string& b) {
-    // Every valid timestamp has the same fixed width and the most significant unit comes first
-    // (year, month, day, hour ...), with zero padding, so comparing the TEXT character by character
-    // gives the same answer as comparing the points in time. No need to convert to numbers.
+    // Timestamps have a fixed width with the most significant unit first, so comparing the TEXT gives the same
+    // answer as comparing the times.
     const int c = a.compare(b);
     return c < 0 ? -1 : (c > 0 ? 1 : 0);
 }

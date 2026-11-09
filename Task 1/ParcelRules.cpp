@@ -1,5 +1,4 @@
-// ParcelRules.cpp
-// Purpose: implementation of the routing and priority rules, each with its justification.
+// ParcelRules.cpp - the routing and priority rules, each with its justification.
 #include "ParcelRules.hpp"
 
 #include "DateTimeUtil.hpp"

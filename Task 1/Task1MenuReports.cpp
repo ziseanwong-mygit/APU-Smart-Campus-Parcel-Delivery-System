@@ -1,6 +1,4 @@
-// Task1MenuReports.cpp
-// Purpose: menu 5 "Reports & records" (output O2 pending list, O5 processed and completed records).
-// The menu only asks and prints; the data comes from ParcelService.
+// Task1MenuReports.cpp - menu 5 "Reports & records" (O2 pending list, O5 processed and completed records); data comes from ParcelService.
 #include "Task1MenuReports.hpp"
 
 #include <iostream>
@@ -49,7 +47,7 @@ bool askRecordFilter(bool& all, ParcelStatus& status) {
 
 void recordsReport(ParcelService& service) {
     ArchiveEntry* entries = nullptr;
-    const int count = service.getArchiveEntries(entries);   // most recent first
+    const int count = service.getArchiveEntries(entries);
     if (count == 0) {
         printInfo("No parcel has been completed, returned, reported missing or cancelled yet.");
         return;
@@ -57,7 +55,7 @@ void recordsReport(ParcelService& service) {
     bool all = true;
     ParcelStatus status = ParcelStatus::Collected;
     if (askRecordFilter(all, status)) {
-        ArchiveEntry* shown = new ArchiveEntry[count];   // the entries to print, in the same order
+        ArchiveEntry* shown = new ArchiveEntry[count];
         int shownCount = 0;
         for (int i = 0; i < count; ++i) {
             if (all || entries[i].finalStatus == status) {

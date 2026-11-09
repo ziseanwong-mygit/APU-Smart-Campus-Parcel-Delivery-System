@@ -1,6 +1,4 @@
-// ParcelRules.hpp
-// Purpose: the routing and priority rules of Task 1 (DESIGN.md section 4), as pure functions.
-// Each rule has its justification next to it in ParcelRules.cpp (examiners ask "why this order?").
+// ParcelRules.hpp - the routing and priority rules (DESIGN.md section 4) as pure functions; the justification for each is in ParcelRules.cpp.
 #pragma once
 
 #include <string>

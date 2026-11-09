@@ -1,7 +1,5 @@
-// Parcel.hpp
-// Purpose: the Task 1 domain model - enums, the Parcel record, the archive entry and ParcelList.
-// Enum <-> text conversions live here too: toDisplay (for screens), toToken (for the CSV file),
-// fromToken (CSV token -> enum, case-insensitive).
+// Parcel.hpp - the domain model: enums, the Parcel record, the archive entry and ParcelList. toDisplay gives screen
+// text, toToken the CSV token, fromToken converts a token back.
 #pragma once
 
 #include <string>
@@ -38,23 +36,22 @@ string toToken(ParcelType t);
 string toToken(ParcelStatus s);
 string toToken(Route r);
 
-// Converts a CSV token to an enum (ignores case and surrounding spaces).
-// Returns: true and sets out on success; false (out unchanged) for an unknown token.
+// Converts a CSV token to an enum (ignores case and spaces); false (out unchanged) if unknown.
 bool fromToken(const string& token, ParcelType& out);
 bool fromToken(const string& token, ParcelStatus& out);
 bool fromToken(const string& token, Route& out);
 
-// One parcel record. Owned by ParcelRegistry (Phase 4); queues and heap hold non-owning pointers.
+// One parcel record. Owned by ParcelRegistry; queues and the heap hold non-owning pointers.
 struct Parcel {
     string parcelId;                       // P1001 style, upper case, immutable once registered
-    string recipientId;                    // REC001 style, upper case
+    string recipientId;
     string recipientName;
     string deliveryCompany;
     ParcelType type = ParcelType::Standard;
-    string arrivalDateTime;                // UTC ISO-8601, e.g. 2025-01-04T10:00:00Z
+    string arrivalDateTime;
     ParcelStatus status = ParcelStatus::Received;
     Route route = Route::None;             // set when the parcel is sorted
-    string lastUpdated;                    // UTC ISO-8601, set on every change
+    string lastUpdated;
     string remarks;                        // optional note (hold reason, missing note ...); = the Remarks column of Parcels.csv
 };
 
@@ -67,20 +64,17 @@ struct ArchiveEntry {
     string note;
 };
 
-// Holder for a list of non-owning Parcel pointers (e.g. a snapshot of the registry for sorting).
-// RAII: the constructor allocates the pointer array, the destructor frees ONLY the array -
-// the parcels themselves belong to the registry. Not copyable.
+// Holder for a list of non-owning Parcel pointers (RAII: frees only the pointer array, the parcels belong to the
+// registry). Not copyable.
 class ParcelList {
 public:
-    // Allocates room for n pointers (all nullptr). n <= 0 gives an empty list with items == nullptr.
+    // Allocates room for n pointers (all nullptr).
     explicit ParcelList(int n);
     ~ParcelList();
     ParcelList(const ParcelList&) = delete;
     ParcelList& operator=(const ParcelList&) = delete;
 
-    // Hands the pointer array over to the new list and leaves the old one empty. This is what lets a
-    // function RETURN a ParcelList by value (registry snapshots, search results) without copying
-    // the array and without two lists ever owning (and freeing) the same memory.   O(1)
+    // Moves the pointer array over, so a function can RETURN a ParcelList by value without copying or double ownership.   O(1)
     ParcelList(ParcelList&& other) noexcept;
 
     // Returns the pointer at index i, or nullptr when i is outside 0..count-1.   O(1)

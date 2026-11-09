@@ -6,24 +6,21 @@
 * suitable for absolute fixed constants, which cannot be manipulated after compilation
 */
 
-// Config.hpp
-// Purpose: every tunable constant of the Task 1 module in one place (no magic numbers elsewhere).
+// Config.hpp - every tunable constant of Task 1 in one place (no magic numbers elsewhere).
 #pragma once
 
 #include <cstddef>
 
 namespace task1 {
 
-// ---- ID formats -------------------------------------------------------------
-// One team-wide format, shared by every module:
-//   Parcel P1001 (P + 4 digits), Recipient REC001 (REC + 3-6 digits)
+// ---- ID formats (team-wide): Parcel P1001 (P + 4 digits), Recipient REC001 (REC + 3-6 digits) -----------
 constexpr char PARCEL_ID_PREFIX = 'P';
 constexpr const char* RECIPIENT_ID_TEAM_PREFIX = "REC";
 constexpr int TEAM_PARCEL_MIN_DIGITS = 4;
 constexpr int TEAM_PARCEL_MAX_DIGITS = 4;   // exactly 4 digits: P1001 to P9999
 constexpr int TEAM_RECIPIENT_MIN_DIGITS = 3;
 constexpr int TEAM_RECIPIENT_MAX_DIGITS = 6;
-constexpr int MIN_PARCEL_ID_DIGITS_GENERATED = 4;            // formatParcelId pads to P0007, never P7
+constexpr int MIN_PARCEL_ID_DIGITS_GENERATED = 4;
 
 // ---- Field length limits ----------------------------------------------------
 constexpr int MIN_NAME_LEN = 2;
@@ -39,17 +36,16 @@ constexpr double HASH_MAX_LOAD = 0.75;          // rehash (grow) when size / buc
 constexpr int RECENT_BUFFER_CAPACITY = 10;      // circular queue: "last N registrations"
 
 // ---- Display ----------------------------------------------------------------
-constexpr int PAGE_SIZE = 15;                   // rows per page in long listings
+constexpr int PAGE_SIZE = 15;
 
 // ---- Data files (relative to the working directory = project folder in VS) ---
 constexpr const char* DATA_FILE_PATH = "Parcels.csv";   // the team's shared parcel file
 
 // ---- Generated Parcel IDs --------------------------------------------------------
-constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;   // the first auto-generated ID is P1001
-constexpr long LAST_PARCEL_NUMBER = 9999;              // P9999 is the last four-digit Parcel ID
+constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;
+constexpr long LAST_PARCEL_NUMBER = 9999;
 
-// ---- Known delivery companies (shown as a menu; "Other (type name)" is added by the menu) ---
-// The 10 companies of the team reference workbook. Other names such as SPX are typed under "Other".
+// ---- Known delivery companies (the menu adds "Other (type name)") ----------------------------------
 constexpr const char* const KNOWN_COMPANIES[] = {
     "Campus Express", "Pos Laju", "J&T Express", "DHL eCommerce", "Ninja Van",
     "City-Link Express", "Flash Express", "GDEX", "Best Express", "ABX Express"

@@ -1,5 +1,4 @@
-// ParcelService.cpp
-// Purpose: registration and the supporting operations of ParcelService (see ParcelService.hpp).
+// ParcelService.cpp - registration and the supporting operations of ParcelService.
 #include "ParcelService.hpp"
 
 #include "Config.hpp"
@@ -16,8 +15,7 @@ namespace task1 {
 
 namespace {
 
-// Checks every field and collects ALL problems, so staff see everything wrong in one go.
-// A blank Parcel ID or arrival time is allowed: the service fills them in.
+// Checks every field and collects ALL problems so staff see everything wrong at once (a blank ID or arrival time is allowed).
 OpResult validateInput(const NewParcelInput& in) {
     string errors;
     if (!isBlank(in.parcelId)) {
@@ -32,8 +30,7 @@ OpResult validateInput(const NewParcelInput& in) {
     return errors.empty() ? OpResult::success() : OpResult::fail(errors);
 }
 
-// Collects the parcels of `all` for which match(const Parcel&) is true into a new list of exactly the
-// right size (count first, then fill). O(n).
+// Collects the parcels of `all` that satisfy match() into a new list (count first, then fill). O(n).
 template <typename Match>
 ParcelList collectMatching(const ParcelList& all, Match match) {
     int matches = 0;
@@ -61,38 +58,30 @@ ParcelService::ParcelService()
       m_nextIdNumber(FIRST_GENERATED_PARCEL_NUMBER) {}
 
 // ---------------------------------------------------------------- registration (R1, O1)
-//
-// registerParcel, step by step:
-//   1. Validate every field and collect ALL errors (a blank ID or arrival time is allowed).
-//   2. Clean the values: upper-case IDs, collapsed name and company, ISO arrival time.
-//   3. Duplicate check: the registry must not already hold this Parcel ID.
-//   4. Recipient check: any recipient is accepted if it does not clash with the parcels already in the
-//      registry for the same Recipient ID (same ID => same name).
-//   5. Create the Parcel (status Received, route None) and insert it into the registry (the owner).
-//   6. Append it to the intake queue and to the recent-registrations circular queue.
-//   7. Return success; `created` points to the registry-owned parcel.
+// registerParcel: validate every field -> clean the values -> duplicate check -> recipient check -> create the
+// Parcel (status Received) and insert it into the registry (the owner) -> enqueue it in the intake and recent queues.
 OpResult ParcelService::registerParcel(const NewParcelInput& in, const Parcel*& created) {
     created = nullptr;
-    const OpResult valid = validateInput(in);                                    // 1
+    const OpResult valid = validateInput(in);
     if (!valid.ok) {
         return valid;
     }
     const bool autoId = isBlank(in.parcelId);
-    const string id = autoId ? generateParcelId() : normalizeParcelId(in.parcelId);   // 2
+    const string id = autoId ? generateParcelId() : normalizeParcelId(in.parcelId);
     if (autoId && m_nextIdNumber > LAST_PARCEL_NUMBER) {
         return OpResult::fail("Parcel ID range exhausted: P9999 is the last four-digit Parcel ID");
     }
     const string recipientId = normalizeRecipientId(in.recipientId);
     const string name = normalizeName(in.recipientName);
-    if (m_registry.find(id) != nullptr) {                                        // 3
+    if (m_registry.find(id) != nullptr) {
         return OpResult::fail("Parcel ID " + id + " is already registered");
     }
-    const OpResult recipientOk = checkRecipient(recipientId, name);              // 4
+    const OpResult recipientOk = checkRecipient(recipientId, name);
     if (!recipientOk.ok) {
         return recipientOk;
     }
     const string now = nowUtcIso();
-    Parcel* parcel = new Parcel();                                               // 5
+    Parcel* parcel = new Parcel();
     parcel->parcelId = id;
     parcel->recipientId = recipientId;
     parcel->recipientName = name;
@@ -100,26 +89,23 @@ OpResult ParcelService::registerParcel(const NewParcelInput& in, const Parcel*& 
     parcel->type = in.type;
     parcel->arrivalDateTime = now;
     if (!isBlank(in.arrivalDateTime)) {
-        normalizeDateTimeInput(in.arrivalDateTime, parcel->arrivalDateTime);     // validated in step 1
+        normalizeDateTimeInput(in.arrivalDateTime, parcel->arrivalDateTime);
     }
     parcel->lastUpdated = now;
     if (!m_registry.insert(parcel)) {
         delete parcel;   // cannot happen after step 3, but never leak
         return OpResult::fail("Parcel " + id + " could not be stored");
     }
-    m_intakeQueue.enqueue(parcel);                                               // 6
+    m_intakeQueue.enqueue(parcel);
     m_recentRegistrations.enqueueOverwrite(parcel);
     noteIdUsed(id);
-    created = parcel;                                                            // 7
+    created = parcel;
     return OpResult::success("Parcel " + id + " registered");
 }
 
 OpResult ParcelService::checkRecipient(const string& recipientId, const string& name, const Parcel* skip) const {
-    // Any new recipient may be used (no outside list of recipients exists, decision D35), but each
-    // recipient is unique (D37): one Recipient ID <-> one name. Against the parcels already held in
-    // the registry, the same ID with a different name is refused AND the same name with a different
-    // ID is refused.
-    // This scans every parcel, O(n); acceptable at registration/edit/load time.
+    // Any recipient may be used, but each recipient is unique (D37): one Recipient ID <-> one name. The same ID with
+    // another name, or the same name under another ID, is refused. Scans every parcel, O(n).
     const ParcelList all = m_registry.snapshot();
     for (int i = 0; i < all.count; ++i) {
         const Parcel* other = all.at(i);
@@ -143,14 +129,13 @@ OpResult ParcelService::checkRecipient(const string& recipientId, const string& 
 // ---------------------------------------------------------------- IDs
 string ParcelService::generateParcelId() {
     while (m_registry.find(formatParcelId(m_nextIdNumber)) != nullptr) {
-        ++m_nextIdNumber;   // skip IDs that exist already (e.g. typed by hand)
+        ++m_nextIdNumber;
     }
     return formatParcelId(m_nextIdNumber);
 }
 
 void ParcelService::noteIdUsed(const string& id) {
-    // A team-style ID at or above the counter moves it past that number, so the next generated ID
-    // is "highest number + 1".
+    // An ID at or above the counter moves it past that number, so the next generated ID is "highest number + 1".
     long number = 0;
     if (extractParcelNumber(id, number) && number >= m_nextIdNumber) {
         m_nextIdNumber = number + 1;
@@ -268,7 +253,7 @@ void ParcelService::purgeFromRecent(Parcel* p) {
     Parcel* item = nullptr;
     while (m_recentRegistrations.dequeue(item)) {
         if (item != p) {
-            kept.enqueue(item);   // everything except p, in the original order
+            kept.enqueue(item);
         }
     }
     while (kept.dequeue(item)) {

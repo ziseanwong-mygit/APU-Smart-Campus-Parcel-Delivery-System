@@ -1,5 +1,4 @@
-// StringUtil.cpp
-// Purpose: implementation of the text helpers declared in StringUtil.hpp.
+// StringUtil.cpp - the text helpers declared in StringUtil.hpp.
 #include "StringUtil.hpp"
 
 #include <cctype>
@@ -37,7 +36,7 @@ string collapseSpaces(const string& s) {
     bool pendingSpace = false;   // a whitespace run was seen; emit one space before the next word
     for (size_t i = 0; i < s.size(); ++i) {
         if (isSpaceChar(s[i])) {
-            pendingSpace = !result.empty();   // leading whitespace is dropped
+            pendingSpace = !result.empty();
             continue;
         }
         if (pendingSpace) {
@@ -85,10 +84,9 @@ bool parseInt(const string& s, int& out) {
         pos = 1;
     }
     if (pos >= s.size()) {
-        return false;   // empty text or just "-"
+        return false;
     }
-    // Accumulate in long long and stop as soon as the value is too big for an int,
-    // so the long long itself can never overflow.
+    // Accumulate in long long and stop once the value is too big for an int, so it can never overflow.
     long long value = 0;
     const long long limit = static_cast<long long>(INT_MAX) + 1;   // |INT_MIN|
     for (; pos < s.size(); ++pos) {
@@ -104,7 +102,7 @@ bool parseInt(const string& s, int& out) {
         value = -value;
     }
     if (value < INT_MIN || value > INT_MAX) {
-        return false;   // 2147483648 (positive) is the only value that gets here out of range
+        return false;
     }
     out = static_cast<int>(value);
     return true;

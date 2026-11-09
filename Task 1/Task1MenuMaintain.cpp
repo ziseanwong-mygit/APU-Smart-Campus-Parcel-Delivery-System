@@ -1,8 +1,6 @@
-// Task1MenuMaintain.cpp
-// Purpose: menu 4 (edit details, collected/delivered, return, cancel, report missing, remove record)
-// (the reports of menu 5 are in Task1MenuReports.cpp). The menu only asks and prints; every change is made by ParcelService.
-// Each action: ask for the Parcel ID -> show the parcel -> ask for what is needed -> confirm destructive
-// actions -> call the service -> print the result ("Parcel X: old -> new" for a status change).
+// Task1MenuMaintain.cpp - menu 4 (edit details, collected/delivered, return, cancel, report missing, remove record).
+// Each action: ask for the Parcel ID -> show the parcel -> ask what is needed -> confirm destructive actions -> call the
+// service -> print the result. The menu only asks and prints; every change is made by ParcelService.
 #include "Task1MenuMaintain.hpp"
 
 #include <iostream>
@@ -47,8 +45,7 @@ void reportStatusChange(const OpResult& result) {
     }
 }
 
-// Asks for a Parcel ID, looks the parcel up and shows it. Returns nullptr (after a message) when staff
-// cancel or the ID does not exist.
+// Asks for a Parcel ID, looks the parcel up and shows it; nullptr (after a message) if staff cancel or it does not exist.
 const Parcel* askExistingParcel(const ParcelService& service) {
     string id;
     if (!readValidated("Parcel ID (x = cancel): ", validateParcelId, id, true)) {
@@ -64,8 +61,7 @@ const Parcel* askExistingParcel(const ParcelService& service) {
     return parcel;
 }
 
-// Shared first part of collect / return / cancel / missing: the parcel, a text (reason or note) and, for a
-// destructive action, a yes/no confirmation. Returns false if staff cancel (nothing has changed then).
+// Shared first part of collect / return / cancel / missing: the parcel, a reason or note and, for destructive actions, a confirmation.
 bool askStatusChange(const ParcelService& service, const string& textPrompt,
                      OpResult (*validator)(const string&), const string& confirmVerb, string& id, string& text) {
     const Parcel* parcel = askExistingParcel(service);
@@ -75,7 +71,7 @@ bool askStatusChange(const ParcelService& service, const string& textPrompt,
     id = parcel->parcelId;
     const OpResult open = service.checkNotFinished(id);
     if (!open.ok) {
-        printError(open.message);   // refuse BEFORE asking for a reason or a confirmation
+        printError(open.message);
         return false;
     }
     bool yes = true;
@@ -98,8 +94,7 @@ bool askNewType(int& choice) {
     return readMenuChoice("New parcel type [0-" + to_string(PARCEL_TYPE_COUNT) + "]: ", 0, PARCEL_TYPE_COUNT, choice);
 }
 
-// Asks for every field (Enter = keep) and fills `edit` with the ones staff want to change.
-// Returns false if staff cancel or the input ends.
+// Asks for every field (Enter = keep) and fills `edit`. False if staff cancel or the input ends.
 bool askEdit(ParcelEdit& edit) {
     string name;
     string recipientId;
@@ -132,8 +127,7 @@ void editFlow(ParcelService& service) {
         return;
     }
     const string id = parcel->parcelId;
-    // An edit that changes nothing is a harmless test of whether this parcel may be edited at all, so a
-    // finished parcel is refused BEFORE staff type five answers.
+    // An empty edit is a harmless test of whether this parcel may be edited, so a finished parcel is refused BEFORE staff type five answers.
     const OpResult editable = service.updateParcelDetails(id, ParcelEdit());
     if (!editable.ok) {
         printError(editable.message);
@@ -191,7 +185,7 @@ void removeFlow(ParcelService& service) {
     if (parcel == nullptr) {
         return;
     }
-    const string id = parcel->parcelId;   // the parcel is deleted by the service, so keep the ID
+    const string id = parcel->parcelId;
     const OpResult allowed = service.canRemove(id);
     if (!allowed.ok) {
         printError(allowed.message);   // refuse BEFORE asking for a confirmation that could not be honoured
@@ -222,7 +216,7 @@ void runMaintainMenu(ParcelService& service) {
             return;
         }
         if (service.totalParcels() == 0) {
-            printInfo("No parcels have been registered yet.");   // R5: empty collection
+            printInfo("No parcels have been registered yet.");
             continue;
         }
         if (choice == 1) {

@@ -1,5 +1,4 @@
-// Task1MenuReports.hpp
-// Purpose: menu 5 "Reports & records" (kept in its own file so the other menu files stay short).
+// Task1MenuReports.hpp - menu 5 "Reports & records" (its own file so the other menu files stay short).
 #pragma once
 
 #include "ParcelService.hpp"

@@ -1,5 +1,4 @@
-// Task1Menu.hpp
-// Purpose: console menus for Task 1 (top level only in Phase 0).
+// Task1Menu.hpp - the console menus of Task 1 (main menu).
 #pragma once
 
 #include "ParcelService.hpp"

@@ -1,6 +1,4 @@
-// Task1Menu.cpp
-// Purpose: the console menus of Task 1. All input goes through InputHelper and all printing through
-// ParcelDisplay; the real work is done by ParcelService.
+// Task1Menu.cpp - the console menus of Task 1. Input goes through InputHelper, printing through ParcelDisplay; ParcelService does the work.
 #include <iostream>
 
 #include "Config.hpp"
@@ -32,8 +30,7 @@ OpResult optionalArrival(const string& value) {
     return isBlank(value) ? OpResult::success() : validateArrival(value);
 }
 
-// Delivery company: a numbered list of the known companies plus "Other (type name)".
-// Returns false if staff cancel (0, x or end of input).
+// Delivery company: a numbered list of the known companies plus "Other (type name)". False if staff cancel.
 bool askCompany(string& company) {
     const int other = KNOWN_COMPANY_COUNT + 1;
     for (int i = 0; i < KNOWN_COMPANY_COUNT; ++i) {
@@ -66,8 +63,7 @@ bool askType(ParcelType& type) {
     return true;
 }
 
-// Asks for every field in turn. Each text field is checked straight away (readValidated), so staff fix
-// one field without retyping the others. Returns false if staff cancel at any prompt.
+// Asks for every field in turn, checking each at once so staff fix one field without retyping the others. False if staff cancel.
 bool askNewParcel(NewParcelInput& input) {
     return readValidated("Parcel ID (Enter = auto-generate, x = cancel): ", optionalParcelId, input.parcelId, true) &&
            readValidated("Recipient ID (x = cancel): ", validateRecipientId, input.recipientId, true) &&
@@ -88,7 +84,7 @@ bool registerOneParcel(ParcelService& service) {
     const Parcel* created = nullptr;
     const OpResult result = service.registerParcel(input, created);
     if (!result.ok) {
-        printError(result.message);   // the service lists every problem it found
+        printError(result.message);
         return true;
     }
     printRegistrationRecord(*created);
@@ -171,8 +167,8 @@ void offerDetails(const ParcelService& service) {
     }
 }
 
-// A result list: nothing found => friendly message; otherwise page through it and offer the details view.
-// The registry keeps no order, so the results are sorted by arrival time (oldest first) before they are shown.
+// A result list: nothing found => friendly message; otherwise page through it. The registry keeps no order, so results are
+// sorted by arrival time (oldest first) before they are shown.
 void showResults(const ParcelService& service, ParcelList list, const string& what) {
     if (list.count == 0) {
         printEmptyResult(what);
@@ -273,9 +269,9 @@ void runLocateMenu(ParcelService& service) {
             return;
         }
         if (choice == 7) {
-            printRecentRegistrations(service.recentRegistrations());   // prints its own message when empty
+            printRecentRegistrations(service.recentRegistrations());
         } else if (service.totalParcels() == 0) {
-            printInfo("No parcels have been registered yet.");         // R5: empty collection
+            printInfo("No parcels have been registered yet.");
         } else if (choice == 1) {
             listAllFlow(service);
         } else if (choice == 2) {

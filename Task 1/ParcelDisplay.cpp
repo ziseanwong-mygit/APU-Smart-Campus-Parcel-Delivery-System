@@ -1,5 +1,4 @@
-// ParcelDisplay.cpp
-// Purpose: implementation of the console output helpers (see ParcelDisplay.hpp).
+// ParcelDisplay.cpp - the console output helpers (see ParcelDisplay.hpp).
 #include "ParcelDisplay.hpp"
 
 #include <iomanip>
@@ -20,11 +19,10 @@ constexpr size_t BOX_INNER_WIDTH = 48;
 constexpr size_t LABEL_WIDTH = 16;
 constexpr size_t VALUE_WIDTH = 28;
 
-// "2026-11-06T09:15:00Z" is shown as "2026-11-06 09:15" (the seconds are rarely useful on screen).
-// Text that is not a full ISO time is shown unchanged.
+// "2026-11-06T09:15:00Z" is shown as "2026-11-06 09:15"; text that is not a full ISO time is shown unchanged.
 string shortArrival(const string& iso) {
-    constexpr size_t DATE_LEN = 10;      // "2026-11-06"
-    constexpr size_t TIME_START = 11;    // the "09:15" part starts after the 'T'
+    constexpr size_t DATE_LEN = 10;
+    constexpr size_t TIME_START = 11;
     constexpr size_t TIME_LEN = 5;
     if (iso.size() < TIME_START + TIME_LEN) {
         return iso;
@@ -92,7 +90,7 @@ void printParcelTable(const ParcelList& list, int startIndex, int pageSize) {
         return;
     }
     const int first = startIndex < 0 ? 0 : startIndex;
-    const int last = (first + pageSize < list.count) ? first + pageSize : list.count;   // one past the last row
+    const int last = (first + pageSize < list.count) ? first + pageSize : list.count;
     const size_t widths[] = {3, 9, 7, 14, 17, 16, 16, 20};
     const string header[] = {"#", "Parcel ID", "Rcpt ID", "Recipient Name", "Company", "Type", "Arrival", "Status"};
     cout << rule(widths, 8) << "\n" << tableRow(header, widths, 8) << "\n" << rule(widths, 8) << "\n";

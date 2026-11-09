@@ -1,5 +1,4 @@
-// ParcelRegistry.cpp
-// Purpose: implementation of the hash-table parcel registry (see ParcelRegistry.hpp for the overview).
+// ParcelRegistry.cpp - the hash-table parcel registry (see ParcelRegistry.hpp for the overview).
 #include "ParcelRegistry.hpp"
 
 #include <new>   // std::bad_alloc, caught only in rehash()
@@ -12,8 +11,7 @@ namespace task1 {
 
 namespace {
 
-// djb2 (Daniel J. Bernstein): start at 5381, then h = h * 33 + character for every character.
-// It is tiny, fast and spreads text keys such as "P1001" well, which is all a registry needs.
+// djb2 hash: start at 5381, then h = h * 33 + character. Simple, fast and spreads text keys such as "P1001" well.
 constexpr unsigned DJB2_SEED = 5381u;
 constexpr unsigned DJB2_MULTIPLIER = 33u;
 
@@ -43,7 +41,7 @@ int ParcelRegistry::nextPrimeAtLeast(int n) {
 
 ParcelRegistry::ParcelRegistry(int initialBuckets)
     : m_buckets(nullptr), m_bucketCount(nextPrimeAtLeast(initialBuckets)), m_size(0) {
-    m_buckets = new Node*[m_bucketCount]();   // () sets every bucket to nullptr (empty chain)
+    m_buckets = new Node*[m_bucketCount]();
 }
 
 ParcelRegistry::~ParcelRegistry() {
@@ -52,8 +50,7 @@ ParcelRegistry::~ParcelRegistry() {
 }
 
 unsigned ParcelRegistry::hashOf(const string& parcelId) const {
-    // Hash the UPPER-CASE ID so "p1001" and "P1001" are the same key. unsigned arithmetic wraps
-    // around on overflow by definition, which is exactly what a hash function wants.
+    // Hash the UPPER-CASE ID so "p1001" and "P1001" are the same key.
     const string key = toUpper(parcelId);
     unsigned hash = DJB2_SEED;
     for (size_t i = 0; i < key.size(); ++i) {
@@ -70,14 +67,13 @@ bool ParcelRegistry::insert(Parcel* p) {
     if (p == nullptr || find(p->parcelId) != nullptr) {
         return false;   // duplicate IDs are refused; the caller still owns p
     }
-    // Grow BEFORE the table gets too full: with load factor <= 0.75 the average chain stays shorter
-    // than one node. Doubling (plus 1, then rounded up to a prime) means a rehash only happens after
-    // the number of parcels has about doubled, so the O(n) cost averages out to O(1) per insert.
+    // Grow BEFORE the table gets too full (load factor <= 0.75). Growth only happens when the size has about
+    // doubled, so the O(n) rehash averages out to O(1) per insert.
     if (static_cast<double>(m_size + 1) > HASH_MAX_LOAD * m_bucketCount) {
         rehash(nextPrimeAtLeast(2 * m_bucketCount + 1));
     }
     const int bucket = bucketIndexOf(p->parcelId);
-    m_buckets[bucket] = new Node{p, m_buckets[bucket]};   // insert at the head of the chain: O(1)
+    m_buckets[bucket] = new Node{p, m_buckets[bucket]};
     ++m_size;
     return true;
 }
@@ -103,11 +99,11 @@ bool ParcelRegistry::remove(const string& parcelId) {
         return false;
     }
     if (previous == nullptr) {
-        m_buckets[bucket] = current->next;   // removing the head of the chain
+        m_buckets[bucket] = current->next;
     } else {
-        previous->next = current->next;      // removing from the middle or the tail
+        previous->next = current->next;
     }
-    delete current->parcel;   // the registry owns the parcel
+    delete current->parcel;
     delete current;
     --m_size;
     return true;
@@ -121,7 +117,7 @@ ParcelList ParcelRegistry::snapshot() const {
             list.items[index++] = node->parcel;
         }
     }
-    return list;   // handed over by ParcelList's move constructor
+    return list;
 }
 
 void ParcelRegistry::clear() {
@@ -139,9 +135,8 @@ void ParcelRegistry::clear() {
 }
 
 void ParcelRegistry::rehash(int newBucketCount) {
-    // The bucket array changes size, so every parcel needs a new bucket index. Only the NODES are
-    // moved (re-linked into the new array); no Parcel is copied or deleted, so pointers to parcels
-    // stay valid. If memory runs out the old table is simply kept: it still works, only more slowly.
+    // Only the nodes are re-linked into the new array; no Parcel is copied, so pointers to parcels stay valid.
+    // If memory runs out the old table is kept (it still works, only more slowly).
     Node** bigger = nullptr;
     try {
         bigger = new Node*[newBucketCount]();

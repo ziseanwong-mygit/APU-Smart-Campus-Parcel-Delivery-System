@@ -1,5 +1,4 @@
-// ParcelSort.cpp
-// Purpose: implementation of the parcel comparators and sortParcels (see ParcelSort.hpp).
+// ParcelSort.cpp - the parcel comparators and sortParcels (see ParcelSort.hpp).
 #include "ParcelSort.hpp"
 
 #include "DateTimeUtil.hpp"

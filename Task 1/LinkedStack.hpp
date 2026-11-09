@@ -1,15 +1,7 @@
 // LinkedStack.hpp
-// Purpose: a generic LIFO stack built from singly linked nodes (hand-written, no STL container).
-//
-// Invariant: m_top points to the most recently pushed node (nullptr when empty); each node points to
-// the one pushed before it; m_size counts the nodes.
-//
-// Where it is used: the COMPLETED-RECORDS history (LinkedStack<ArchiveEntry>). Every time a parcel
-// reaches a final status (collected, returned, missing, cancelled) its record is pushed, so the most
-// recent record is always on top and "latest first" reports need no sorting.
-//
-// A stack's contract is top-only access, so there is no iterator. To show the whole history the free
-// function forEachTopDown (below) is used.
+// LIFO stack of singly linked nodes. Used for the COMPLETED-RECORDS history: every parcel that reaches a final
+// status is pushed, so the newest record is always on top and "latest first" needs no sorting.
+// push/pop/peek are O(1). A stack only gives top access, so forEachTopDown (below) is used to list the history.
 #pragma once
 
 namespace task1 {
@@ -22,7 +14,7 @@ public:
     LinkedStack(const LinkedStack&) = delete;
     LinkedStack& operator=(const LinkedStack&) = delete;
 
-    // Puts value on top. Returns: true (a linked stack is never "full").   O(1)
+    // Puts value on top.   O(1)
     bool push(const T& value) {
         Node* node = new Node(value);
         node->next = m_top;
@@ -31,7 +23,7 @@ public:
         return true;
     }
 
-    // Removes the top element into out. Returns: false (out untouched) if the stack is empty.   O(1)
+    // Removes the top element into out; false if empty.   O(1)
     bool pop(T& out) {
         if (m_top == nullptr) {
             return false;
@@ -44,7 +36,7 @@ public:
         return true;
     }
 
-    // Copies the top element into out WITHOUT removing it. Returns: false if empty.   O(1)
+    // Copies the top element into out without removing it.   O(1)
     bool peek(T& out) const {
         if (m_top == nullptr) {
             return false;
@@ -53,8 +45,8 @@ public:
         return true;
     }
 
-    bool isEmpty() const { return m_size == 0; }   // O(1)
-    int size() const { return m_size; }            // O(1)
+    bool isEmpty() const { return m_size == 0; }
+    int size() const { return m_size; }
 
     // Removes every element.   O(n)
     void clear() {
@@ -77,13 +69,9 @@ private:
     int m_size;
 };
 
-// Calls fn(const T&) on every element of the stack from the top (newest) down to the bottom (oldest),
-// then leaves the stack exactly as it was.
-//
-// How: pop everything into a temporary stack while calling fn - the temporary stack now holds the
-// elements in REVERSE order - then pop the temporary stack back onto the original. Reversing twice
-// restores the original order, and only push/pop are used, so the LIFO contract is never broken.
-// Time O(n), extra space O(n) (the temporary stack's nodes).
+// Calls fn on every element from the top (newest) to the bottom, then leaves the stack unchanged.
+// How: pop everything into a temporary stack (this reverses the order), then pop it back (reverses again).
+// Only push/pop are used, so the LIFO contract holds. O(n) time, O(n) extra space.
 template <typename T, typename Fn>
 void forEachTopDown(LinkedStack<T>& stack, Fn fn) {
     LinkedStack<T> temporary;

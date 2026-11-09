@@ -1,14 +1,7 @@
 // LinkedQueue.hpp
-// Purpose: a generic FIFO queue built from singly linked nodes (hand-written, no STL container).
-//
-// Invariant: m_head points to the oldest node, m_tail to the newest, m_size counts the nodes.
-// Empty queue <=> m_head == nullptr && m_tail == nullptr && m_size == 0.
-//
-// Where it is used: the INTAKE queue (LinkedQueue<Parcel*>). Newly registered parcels wait here and
-// are sorted strictly in the order they arrived, which is fair when many parcels arrive at once.
-//
-// Why a linked list and not an array: enqueue and dequeue never shift elements, the queue grows
-// without a fixed limit, and removing a cancelled parcel from the middle is just re-linking a node.
+// FIFO queue of singly linked nodes (head = oldest, tail = newest). Used for the INTAKE queue: new parcels wait
+// here and are sorted strictly in arrival order. A linked list has no fixed size and lets a cancelled parcel leave
+// from the middle by re-linking. enqueue/dequeue/peek are O(1); remove/clear are O(n).
 #pragma once
 
 namespace task1 {
@@ -21,11 +14,11 @@ public:
     LinkedQueue(const LinkedQueue&) = delete;
     LinkedQueue& operator=(const LinkedQueue&) = delete;
 
-    // Adds value at the back. Returns: true (a linked queue is never "full").   O(1)
+    // Adds at the back.   O(1)
     bool enqueue(const T& value) {
         Node* node = new Node(value);
         if (m_tail == nullptr) {
-            m_head = node;           // first element: head and tail are the same node
+            m_head = node;
         } else {
             m_tail->next = node;
         }
@@ -34,7 +27,7 @@ public:
         return true;
     }
 
-    // Removes the front element into out. Returns: false (out untouched) if the queue is empty.   O(1)
+    // Removes the front element into out; false if empty.   O(1)
     bool dequeue(T& out) {
         if (m_head == nullptr) {
             return false;
@@ -50,7 +43,7 @@ public:
         return true;
     }
 
-    // Copies the front element into out WITHOUT removing it. Returns: false if empty.   O(1)
+    // Copies the front element into out without removing it.   O(1)
     bool peek(T& out) const {
         if (m_head == nullptr) {
             return false;
@@ -59,8 +52,8 @@ public:
         return true;
     }
 
-    bool isEmpty() const { return m_size == 0; }   // O(1)
-    int size() const { return m_size; }            // O(1)
+    bool isEmpty() const { return m_size == 0; }
+    int size() const { return m_size; }
 
     // Removes every element.   O(n)
     void clear() {
@@ -73,10 +66,7 @@ public:
         m_size = 0;
     }
 
-    // Removes the FIRST node whose data == value (needs operator== on T).
-    // Returns: false if no node matches.   O(n)
-    // This is a deliberate extension of a pure FIFO: a cancelled or deleted parcel must be able to
-    // leave the intake queue from any position (design decision D2: eager removal).
+    // Removes the FIRST node equal to value (an extension of pure FIFO so a cancelled parcel can leave from any position).   O(n)
     bool remove(const T& value) {
         Node* previous = nullptr;
         Node* current = m_head;
@@ -88,7 +78,7 @@ public:
             return false;
         }
         if (previous == nullptr) {
-            m_head = current->next;      // removing the head
+            m_head = current->next;
         } else {
             previous->next = current->next;
         }

@@ -1,8 +1,6 @@
-// Task1MenuProcess.cpp
-// Purpose: menu 3 "Sort & process incoming": sort the next or all incoming parcels, list the pending
-// parcels in priority order, process the next one, complete processing, hold and release.
-// The menu only asks and prints; every change is made by ParcelService (and every status change prints
-// the "Parcel X: old -> new" line, output O4).
+// Task1MenuProcess.cpp - menu 3 "Sort & process incoming": sort the next or all incoming parcels, list the pending parcels
+// in priority order, process, complete, hold and release. The menu only asks and prints; ParcelService changes the data
+// and every status change prints the "Parcel X: old -> new" line (output O4).
 #include "Task1MenuProcess.hpp"
 
 #include <iostream>
@@ -107,7 +105,7 @@ void processNextFlow(ParcelService& service) {
     const Parcel* selected = nullptr;
     const OpResult result = service.processNext(selected);
     if (!result.ok) {
-        printInfo(result.message);   // empty heap
+        printInfo(result.message);
         return;
     }
     printSelectedForProcessing(*selected);
@@ -138,7 +136,7 @@ void holdReleaseFlow(ParcelService& service) {
     }
     const OpResult open = service.checkNotFinished(id);
     if (!open.ok) {
-        printError(open.message);   // a finished or unknown parcel: no reason is asked for
+        printError(open.message);
         return;
     }
     string reason;
@@ -160,7 +158,7 @@ void runProcessMenu(ParcelService& service) {
             return;
         }
         if (choice == 3) {
-            listPendingFlow(service);   // only reads: nothing to save
+            listPendingFlow(service);
             continue;
         }
         if (choice == 1) {

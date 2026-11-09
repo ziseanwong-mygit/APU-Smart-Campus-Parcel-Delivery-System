@@ -1,6 +1,4 @@
-// StatusRules.hpp
-// Purpose: the parcel status machine (DESIGN.md section 3). isTransitionAllowed is the single
-// source of truth for which status changes are legal. Pure functions, no I/O.
+// StatusRules.hpp - the parcel status machine (DESIGN.md section 3); isTransitionAllowed is the single source of truth. Pure functions.
 #pragma once
 
 #include <string>

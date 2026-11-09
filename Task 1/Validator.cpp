@@ -1,5 +1,4 @@
-// Validator.cpp
-// Purpose: field validation rules. Each rule has a comment saying why it exists.
+// Validator.cpp - field validation rules; each rule says why it exists.
 #include "Validator.hpp"
 
 #include <cctype>
@@ -25,9 +24,8 @@ bool isAlphaChar(char c) {
     return isalpha(static_cast<unsigned char>(c)) != 0; 
 }
 
-// Tiny hand-written pattern matcher (no regex): true when 'id' is the prefix, then minDigits..maxDigits
-// digits, then exactly 'letters' upper-case letters. Example: ("P", 4, 4, 0) matches P1001;
-// ("P", 6, 6, 2) would match P000000AA. The digits are counted as one run, so P1001A fails.
+// Tiny hand-written pattern matcher (no regex): the prefix, then minDigits..maxDigits digits, then exactly `letters`
+// upper-case letters. ("P", 4, 4, 0) matches P1001; the digits are one run, so P1001A fails.
 bool matchesIdShape(const string& id, const string& prefix, int minDigits, int maxDigits, int letters) {
     if (id.compare(0, prefix.size(), prefix) != 0) {
         return false;
@@ -96,7 +94,7 @@ string formatParcelId(long number) {
 bool extractParcelNumber(const string& id, long& n) {
     const string upper = normalizeParcelId(id);
     if (!isTeamParcelId(upper)) {
-        return false;   // not a team-style Parcel ID
+        return false;
     }
     n = stol(upper.substr(1));   // at most 4 digits, so stol cannot overflow or throw
     return true;
@@ -150,8 +148,7 @@ OpResult validateRecipientName(const string& value) {
     if (!length.ok) {
         return length;
     }
-    // Letters plus a few characters real names contain (O'Brien, Anne-Marie, Jr., bin/binti, e-mail style).
-    // Digits, commas and quotes are rejected: they are never part of a name and commas would break the CSV.
+    // Letters plus characters real names contain (O'Brien, Anne-Marie, Jr., bin/binti). Digits, commas and quotes are rejected.
     if (!onlyAllowedChars(name, " '-./@", false)) {
         return OpResult::fail("Invalid Recipient Name: only letters, space and ' - . / @ are allowed");
     }
@@ -185,8 +182,7 @@ OpResult validateArrival(const string& value, bool rejectFuture) {
         return OpResult::fail("Invalid Arrival Date/Time '" + truncate(trim(value), MAX_ECHO_LEN) +
                               "': use 2025-01-04 10:00 (real local time, years 2000-2100)");
     }
-    // Typed input cannot be in the future (catches wrong-year typos). Loaders pass rejectFuture = false:
-    // restoring saved data must not fail because the machine clock is behind.
+    // Typed input cannot be in the future (catches wrong-year typos); loaders pass rejectFuture = false so an old clock cannot reject saved data.
     if (rejectFuture && isFuture(iso)) {
         return OpResult::fail("Invalid Arrival Date/Time: it cannot be in the future");
     }
