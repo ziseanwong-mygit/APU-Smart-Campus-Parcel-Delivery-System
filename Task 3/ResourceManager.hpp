@@ -25,7 +25,8 @@ public:
 
     // ---------- 1. Register and maintain resources ----------
     // Creates a new resource with an auto-generated unique ID (e.g. CC03).
-    OpResult registerResource(ResourceType type, const string& location);
+    // 'presetId' is used when loading saved data (Resources.csv): the resource keeps its saved ID.
+    OpResult registerResource(ResourceType type, const string& location, const string& presetId = "");
     // Changes the location of a resource.
     OpResult updateLocation(const string& resourceId, const string& newLocation);
     // Deletes a resource (not allowed while it is handling a parcel).

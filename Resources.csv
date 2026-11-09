@@ -1,11 +1,11 @@
 ResourceID,ResourceType,Location,CurrentStatus,CurrentParcelID,CurrentRequestID,TransactionsHandled
-RES001,Collection Counter,Counter C01,Available,,,4
-RES002,Collection Counter,Counter C02,Available,,,3
-RES003,Delivery Desk,Main Delivery Desk,Occupied,P1008,REQ2008,8
-RES004,Special-Handling Counter,Room SH01,Occupied,P1002,REQ2002,5
-RES005,Delivery Personnel,Campus Zone A,Occupied,P1005,REQ2005,12
-RES006,Delivery Personnel,Campus Zone B,Available,,,7
-RES007,Delivery Desk,Admin Block Desk,Unavailable,,,4
-RES008,Special-Handling Counter,Room SH02,Available,,,2
-RES009,Collection Counter,Counter C03,Occupied,P1019,REQ2019,15
-RES010,Delivery Personnel,Campus Zone C,Available,,,9
+CC01,Collection Counter,Counter C01,Available,,,4
+CC02,Collection Counter,Counter C02,Available,,,3
+DD01,Delivery Desk,Main Delivery Desk,Occupied,P1008,REQ2008,8
+SH01,Special-Handling Counter,Room SH01,Occupied,P1002,REQ2002,5
+DP01,Delivery Personnel,Campus Zone A,Occupied,P1005,REQ2005,12
+DP02,Delivery Personnel,Campus Zone B,Available,,,7
+DD02,Delivery Desk,Admin Block Desk,Unavailable,,,4
+SH02,Special-Handling Counter,Room SH02,Available,,,2
+CC03,Collection Counter,Counter C03,Occupied,P1019,REQ2019,15
+DP03,Delivery Personnel,Campus Zone C,Available,,,9

@@ -59,7 +59,7 @@ ResourceManager::ResourceManager() {
 // 1. Register and maintain resources
 // ======================================================================
 
-OpResult ResourceManager::registerResource(ResourceType type, const string& location) {
+OpResult ResourceManager::registerResource(ResourceType type, const string& location, const string& presetId) {
     // Boundary condition: the circular array has a fixed capacity.
     if (resources.isFull()) {
         return {false, "Cannot register: maximum of " + to_string(MAX_RESOURCES) +
@@ -78,12 +78,25 @@ OpResult ResourceManager::registerResource(ResourceType type, const string& loca
     // Auto-generate a unique ID such as CC01, CC02 ... Numbers are never reused,
     // and we still double-check so a duplicate ID can never be created.
     int typeIndex = static_cast<int>(type);
-    string newId = makeId(idPrefix(type), nextNumber[typeIndex]);
-    while (findById(newId) != nullptr) {
-        nextNumber[typeIndex]++;
+    string newId;
+    if (!presetId.empty()) {
+        // Loading saved data: keep the saved ID (never a duplicate) and keep the counter ahead of it.
+        newId = presetId;
+        if (findById(newId) != nullptr) {
+            return {false, "Cannot register: Resource ID " + newId + " already exists."};
+        }
+        if (newId.size() > 2 && newId.compare(0, 2, idPrefix(type)) == 0) {
+            int number = atoi(newId.c_str() + 2);
+            if (number >= nextNumber[typeIndex]) nextNumber[typeIndex] = number + 1;
+        }
+    } else {
         newId = makeId(idPrefix(type), nextNumber[typeIndex]);
+        while (findById(newId) != nullptr) {
+            nextNumber[typeIndex]++;
+            newId = makeId(idPrefix(type), nextNumber[typeIndex]);
+        }
+        nextNumber[typeIndex]++;
     }
-    nextNumber[typeIndex]++;
 
     Resource newResource;
     newResource.resourceId = newId;

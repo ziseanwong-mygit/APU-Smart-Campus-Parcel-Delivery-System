@@ -1,14 +1,14 @@
 ActivityID,ParcelID,RequestID,ResourceID,ActivityType,DateTime,StaffUserID,PreviousParcelStatus,NewParcelStatus,PreviousRequestStatus,NewRequestStatus,PreviousResourceStatus,NewResourceStatus,ReversalOfActivityID,Description,Reversible,Reversed
 ACT4001,P1001,,,Parcel Registration,2026-11-06 09:00:00,ST01,,Received,,,,,,Parcel registered at delivery centre,No,No
 ACT4002,P1001,REQ2001,,Service Request Creation,2026-11-06 09:30:00,ST01,Received,Pending,,Pending,,,,Recipient collection request created,Yes,No
-ACT4003,P1002,REQ2002,RES004,Status Change,2026-11-06 10:05:00,ST04,Pending,Processing,Pending,Processing,Available,Occupied,,Parcel sent for special handling,Yes,No
-ACT4004,P1003,REQ2003,RES003,Collection Confirmation,2026-11-06 10:25:00,ST02,Ready for Collection,Collected,Processing,Completed,Occupied,Available,,Parcel delivered and confirmed,No,No
+ACT4003,P1002,REQ2002,SH01,Status Change,2026-11-06 10:05:00,ST04,Pending,Processing,Pending,Processing,Available,Occupied,,Parcel sent for special handling,Yes,No
+ACT4004,P1003,REQ2003,DD01,Collection Confirmation,2026-11-06 10:25:00,ST02,Ready for Collection,Collected,Processing,Completed,Occupied,Available,,Parcel delivered and confirmed,No,No
 ACT4005,P1004,REQ2004,,Cancellation,2026-11-06 10:50:00,ST05,Pending,Cancelled,Pending,Cancelled,,,,Recipient cancelled the request,No,No
-ACT4006,P1005,REQ2005,RES005,Resource Assignment,2026-11-06 11:15:00,ST06,Pending,Out for Delivery,Pending,Processing,Available,Occupied,,Delivery personnel assigned,Yes,No
+ACT4006,P1005,REQ2005,DP01,Resource Assignment,2026-11-06 11:15:00,ST06,Pending,Out for Delivery,Pending,Processing,Available,Occupied,,Delivery personnel assigned,Yes,No
 ACT4007,P1006,REQ2006,,Status Change,2026-11-06 11:35:00,ST08,Received,On Hold,Pending,Pending,,,,Parcel placed on hold for special handling,Yes,No
-ACT4008,P1007,REQ2007,RES009,Collection Confirmation,2026-11-06 12:15:00,ST09,Ready for Collection,Collected,Processing,Completed,Occupied,Available,,Recipient collected the parcel,No,No
-ACT4009,P1008,REQ2008,RES003,Status Change,2026-11-06 13:40:00,ST03,Processing,Missing,Pending,Processing,Available,Occupied,,Parcel reported missing; investigation started,No,No
-ACT4010,P1009,REQ2009,RES010,Return,2026-11-06 14:15:00,ST02,Processing,Returned,Processing,Returned,Occupied,Available,,Parcel returned to sender,No,No
+ACT4008,P1007,REQ2007,CC03,Collection Confirmation,2026-11-06 12:15:00,ST09,Ready for Collection,Collected,Processing,Completed,Occupied,Available,,Recipient collected the parcel,No,No
+ACT4009,P1008,REQ2008,DD01,Status Change,2026-11-06 13:40:00,ST03,Processing,Missing,Pending,Processing,Available,Occupied,,Parcel reported missing; investigation started,No,No
+ACT4010,P1009,REQ2009,DP03,Return,2026-11-06 14:15:00,ST02,Processing,Returned,Processing,Returned,Occupied,Available,,Parcel returned to sender,No,No
 ACT4011,P1011,REQ2011,,Service Request Creation,2026-11-06 14:50:00,ST04,Received,Pending,,Pending,,,,Special handling request created for P1011,Yes,No
 ACT4012,P1012,REQ2012,,Service Request Creation,2026-11-06 15:05:00,ST02,Received,Pending,,Pending,,,,Re-delivery request created for P1012,Yes,No
 ACT4013,P1013,REQ2013,,Service Request Creation,2026-11-06 15:05:00,ST06,Received,Pending,,Pending,,,,Re-delivery request created for P1013,Yes,No
@@ -17,5 +17,5 @@ ACT4015,P1015,REQ2015,,Service Request Creation,2026-11-06 15:25:00,ST10,Receive
 ACT4016,P1016,REQ2016,,Service Request Creation,2026-11-06 15:35:00,ST01,Received,Pending,,Pending,,,,Recipient collection request created for P1016,Yes,No
 ACT4017,P1017,REQ2017,,Service Request Creation,2026-11-06 15:35:00,ST09,Received,Pending,,Pending,,,,Recipient collection request created for P1017,Yes,No
 ACT4018,P1018,REQ2018,,Service Request Creation,2026-11-06 15:50:00,ST03,Received,Pending,,Pending,,,,Return to sender request created for P1018,Yes,No
-ACT4019,P1019,REQ2019,RES009,Resource Assignment,2026-11-06 16:06:00,ST09,Pending,Ready for Collection,Pending,Processing,Available,Occupied,,Counter C03 assigned for P1019,Yes,No
+ACT4019,P1019,REQ2019,CC03,Resource Assignment,2026-11-06 16:06:00,ST09,Pending,Ready for Collection,Pending,Processing,Available,Occupied,,Counter C03 assigned for P1019,Yes,No
 ACT4020,P1020,,,Parcel Registration,2026-11-06 16:15:00,ST01,,Received,,,,,,New parcel P1020 registered at delivery centre,Yes,No

@@ -219,7 +219,7 @@ void initTask3ResourcesFromCSV() {
     task4_module::Resource* r = task4_module::resourceHead;
     while (r != NULL && !g_task3Manager.getQueue().isFull()) {
         task3::ResourceType rt = toTask3ResourceTypeEnum(r->resourceType);
-        g_task3Manager.registerResource(rt, r->location + " [" + r->resourceID + "]");
+        g_task3Manager.registerResource(rt, r->location, r->resourceID);
         r = r->next;
     }
 
@@ -280,12 +280,7 @@ string syncTask2AssignResource(const string& parcelID,
 
     task3::Resource* holder = g_task3Manager.findByParcel(canonPID);
     if (holder != NULL) {
-        size_t lb = holder->location.find("[RES");
-        size_t rb = holder->location.find(']', lb != string::npos ? lb : 0);
-        if (lb != string::npos && rb != string::npos && rb > lb + 1) {
-            string csvID = holder->location.substr(lb + 1, rb - lb - 1);
-            chosenCSVRes = task4_module::findResource(csvID);
-        }
+        chosenCSVRes = task4_module::findResource(holder->resourceId);
     }
     if (chosenCSVRes == NULL) {
         task4_module::Resource* cur = task4_module::resourceHead;
