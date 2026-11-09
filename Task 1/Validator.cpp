@@ -183,7 +183,7 @@ OpResult validateArrival(const string& value, bool rejectFuture) {
     string iso;
     if (!normalizeDateTimeInput(value, iso)) {
         return OpResult::fail("Invalid Arrival Date/Time '" + truncate(trim(value), MAX_ECHO_LEN) +
-                              "': use 2025-01-04 10:00 or 2025-01-04T10:00:00Z (real UTC time, years 2000-2100)");
+                              "': use 2025-01-04 10:00 (real local time, years 2000-2100)");
     }
     // Typed input cannot be in the future (catches wrong-year typos). Loaders pass rejectFuture = false:
     // restoring saved data must not fail because the machine clock is behind.

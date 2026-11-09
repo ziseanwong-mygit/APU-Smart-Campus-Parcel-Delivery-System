@@ -81,9 +81,9 @@ void printRegistrationRecord(const Parcel& parcel) {
     printBoxRow("Recipient", parcel.recipientId + " - " + parcel.recipientName);
     printBoxRow("Delivery Company", parcel.deliveryCompany);
     printBoxRow("Parcel Type", toDisplay(parcel.type));
-    printBoxRow("Arrival", parcel.arrivalDateTime);
+    printBoxRow("Arrival", shortArrival(parcel.arrivalDateTime));
     printBoxRow("Status", toDisplay(parcel.status));
-    printBoxRow("Registered at", parcel.lastUpdated);
+    printBoxRow("Registered at", shortArrival(parcel.lastUpdated));
     cout << border << "\n";
 }
 
@@ -113,10 +113,10 @@ void printParcelDetail(const Parcel& parcel) {
          << "Recipient        : " << parcel.recipientId << " - " << parcel.recipientName << "\n"
          << "Delivery Company : " << parcel.deliveryCompany << "\n"
          << "Parcel Type      : " << toDisplay(parcel.type) << "\n"
-         << "Arrival          : " << parcel.arrivalDateTime << "\n"
+         << "Arrival          : " << shortArrival(parcel.arrivalDateTime) << "\n"
          << "Status           : " << toDisplay(parcel.status) << "\n"
          << "Route            : " << (parcel.route == Route::None ? "-" : toDisplay(parcel.route)) << "\n"
-         << "Last updated     : " << parcel.lastUpdated << "\n"
+         << "Last updated     : " << shortArrival(parcel.lastUpdated) << "\n"
          << "Remarks          : " << (parcel.remarks.empty() ? "-" : parcel.remarks) << "\n"
          << "Allowed next statuses: " << allowedTargetsText(parcel.status) << "\n";
 }
@@ -130,7 +130,7 @@ void printSortProposal(const Parcel& parcel, Route suggested) {
          << "  Parcel ID       : " << parcel.parcelId << "\n"
          << "  Recipient       : " << parcel.recipientId << " - " << parcel.recipientName << "\n"
          << "  Parcel Type     : " << toDisplay(parcel.type) << "\n"
-         << "  Arrival         : " << parcel.arrivalDateTime << "\n"
+         << "  Arrival         : " << shortArrival(parcel.arrivalDateTime) << "\n"
          << "  Suggested route : " << describeRoute(suggested) << "\n"
          << "  Priority level  : " << priorityLabel(priorityLevel(parcel)) << "\n";
 }
@@ -178,7 +178,7 @@ void printArchiveTable(const ArchiveEntry* entries, int count) {
          << tableRow(header, widths, 5) << "\n" << rule(widths, 5) << "\n";
     for (int i = 0; i < count; ++i) {
         const string row[] = {to_string(i + 1), entries[i].parcelId, toDisplay(entries[i].finalStatus),
-                              entries[i].timestamp, entries[i].note.empty() ? "-" : entries[i].note};
+                              shortArrival(entries[i].timestamp), entries[i].note.empty() ? "-" : entries[i].note};
         cout << tableRow(row, widths, 5) << "\n";
     }
     cout << rule(widths, 5) << "\n";
@@ -209,7 +209,7 @@ void printRecentRegistrations(const ParcelList& recent) {
     for (int i = 0; i < recent.count; ++i) {
         const Parcel* p = recent.at(recent.count - 1 - i);   // the list is oldest first, so walk it backwards
         const string row[] = {to_string(i + 1), p->parcelId, p->recipientId + " " + p->recipientName,
-                              p->deliveryCompany, p->arrivalDateTime};
+                              p->deliveryCompany, shortArrival(p->arrivalDateTime)};
         cout << tableRow(row, widths, 5) << "\n";
     }
     cout << rule(widths, 5) << "\n";
