@@ -329,7 +329,12 @@ public:
             if (n < 9) continue;
             ServiceRequestRecord r;
             r.requestID=f[0]; r.parcelID=f[1]; r.recipientID=f[2]; r.recipientName=f[3]; r.serviceType=f[4];
-            if (n >= 14) {
+            if (n >= 14 && f[5].size() >= 10 && isDigitCharT2(f[5][0]) && f[5][4] == '-') {
+                // Task 4-compatible 14-column order: first 9 columns match original schema
+                r.requestDateTime=f[5]; r.requestStatus=f[6]; r.requestDetails=f[7]; r.createdByStaffID=f[8];
+                r.urgencyType=f[9]; r.returnReason=f[10]; r.cancelReason=f[11];
+                r.assignedResourceID=f[12]; r.arrivalSeq=atoi(f[13].c_str());
+            } else if (n >= 14) {
                 r.urgencyType=f[5]; r.requestDateTime=f[6]; r.requestStatus=f[7]; r.requestDetails=f[8];
                 r.returnReason=f[9]; r.cancelReason=f[10]; r.createdByStaffID=f[11];
                 r.assignedResourceID=f[12]; r.arrivalSeq=atoi(f[13].c_str());
@@ -361,13 +366,13 @@ public:
         string parcelTarget = parcelPath.empty() ? activeParcelCsvPath : parcelPath;
         ofstream ro(requestTarget.c_str());
         if (!ro.is_open()) return false;
-        ro << "RequestID,ParcelID,RecipientID,RecipientName,ServiceType,UrgencyType,RequestDateTime,RequestStatus,RequestDetails,ReturnReason,CancelReason,CreatedByStaffID,AssignedResourceID,ArrivalSeq\n";
+        ro << "RequestID,ParcelID,RecipientID,RecipientName,ServiceType,RequestDateTime,RequestStatus,RequestDetails,CreatedByStaffID,UrgencyType,ReturnReason,CancelReason,AssignedResourceID,ArrivalSeq\n";
         for (RequestNodeType* n=head; n; n=n->link) {
             const ServiceRequestRecord& r=n->info;
             ro << csvEscape(r.requestID) << ',' << csvEscape(r.parcelID) << ',' << csvEscape(r.recipientID) << ','
-               << csvEscape(r.recipientName) << ',' << csvEscape(r.serviceType) << ',' << csvEscape(r.urgencyType) << ','
-               << csvEscape(r.requestDateTime) << ',' << csvEscape(r.requestStatus) << ',' << csvEscape(r.requestDetails) << ','
-               << csvEscape(r.returnReason) << ',' << csvEscape(r.cancelReason) << ',' << csvEscape(r.createdByStaffID) << ','
+               << csvEscape(r.recipientName) << ',' << csvEscape(r.serviceType) << ',' << csvEscape(r.requestDateTime) << ','
+               << csvEscape(r.requestStatus) << ',' << csvEscape(r.requestDetails) << ',' << csvEscape(r.createdByStaffID) << ','
+               << csvEscape(r.urgencyType) << ',' << csvEscape(r.returnReason) << ',' << csvEscape(r.cancelReason) << ','
                << csvEscape(r.assignedResourceID) << ',' << r.arrivalSeq << '\n';
         }
         ro.close(); if (!ro) return false;
@@ -698,5 +703,5 @@ public:
     }
 };
 
-} // namespace task2
+}
 #endif

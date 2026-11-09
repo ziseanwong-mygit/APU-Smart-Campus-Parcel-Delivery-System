@@ -296,7 +296,7 @@ int runTask3Module(ResourceManager& manager) {
              << " 8. Edit resource location\n"
              << " 9. Remove resource\n"
              << "10. Utilisation & assignment report\n"
-             << "11. Load sample resources\n"
+             << "11. Load sample resources (empty system only)\n"
              << " 0. Exit\n";
         int choice = 0;
         if (!readNumber("Choice: ", 0, 11, choice)) {

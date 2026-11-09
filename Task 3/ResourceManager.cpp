@@ -363,7 +363,27 @@ int ResourceManager::countByStatus(ResourceStatus status) const {
     return total;
 }
 
+OpResult ResourceManager::setTransactionsHandled(const string& resourceId, int count) {
+    Resource* resource = findById(resourceId);
+    if (resource == nullptr) {
+        return {false, "Invalid Resource ID: " + resourceId + " does not exist."};
+    }
+    if (count < 0) {
+        return {false, "Transaction count cannot be negative."};
+    }
+    resource->transactionsHandled = count;
+    return {true, resourceId + " transaction count set to " + to_string(count) + "."};
+}
+
 OpResult ResourceManager::loadSampleResources() {
+    // Sample data is only for an EMPTY system (e.g. running Task 3 on its own).
+    // When the team dataset (Resources.csv) is already loaded, do nothing so the
+    // real resources are not mixed with fake ones.
+    if (!resources.isEmpty()) {
+        return {false, "Resources are already loaded (" + to_string(resources.size()) +
+                       "). Sample data can only be loaded into an empty system."};
+    }
+
     struct Sample {
         ResourceType type;
         const char* location;

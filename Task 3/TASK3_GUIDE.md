@@ -136,21 +136,19 @@ Marked with `// INTEGRATION:` comments in `ResourceManager.cpp`:
 - **Task 1**: confirm the parcel ID is registered before assigning; mark the parcel completed on release.
 - **Task 2**: the next request chosen by the priority queue is passed into `assignAutomatic(parcelId, requestId, serviceType)`.
 - **Task 4**: record a "Resource Assignment" activity inside `giveJob`.
+- **Team dataset**: the integration `main.cpp` reads `Resources.csv`, registers each resource, restores its status, and calls `setTransactionsHandled` to restore its transaction count.
 
 ## 10. Build & run
-Visual Studio: add all `.cpp` files in `task3/` plus `main.cpp` to the project and run.
-Command line (Developer Command Prompt):
-```
-cl /EHsc /std:c++17 main.cpp task3\*.cpp /Fe:task3.exe
-task3.exe
-```
+- **Your branch (ZH)**: open `ParcelSystem.sln` in Visual Studio and press F5. No CSV here, so press **11** for sample data.
+- **Team system (Testing branch)**: run the team build, choose **3** in the main menu. `Resources.csv` is loaded automatically. Option **11** refuses because resources already exist; that is on purpose, so fake data never mixes with the real dataset.
 
-## 11. Suggested demo order (≈5 min)
-1. **11** load samples → **2** display (point out front/rear index)
-2. **3** assign 3 collection parcels → **2** show they went to CC01, CC02, CC03 (round-robin) and moved to the rear
-3. **3** 4th collection parcel → "no suitable resource available"
+## 11. Suggested demo order (≈5 min, Testing branch with Resources.csv)
+Loaded state: CC01, CC02 Available; CC03 Occupied; 10/20 in the queue.
+1. **2** display → point out front/rear index and the statuses loaded from the CSV
+2. **3** assign 2 collection parcels (e.g. P001020AA, P001021AA, service 1) → **2** show they went to CC01, then CC02, and moved to the rear (round-robin)
+3. **3** a 3rd collection parcel → "no suitable resource available" (CC03 is already occupied)
 4. **3** same parcel again → duplicate assignment error
 5. **4** choose an occupied counter → "cannot select" error
-6. **5** release CC01 → transactions = 1
+6. **5** release CC01 → its transaction count goes up by 1 (4 → 5 with the team dataset)
 7. **6** set an occupied counter to Maintenance → parcel moved automatically
 8. **10** report → current assignments + utilisation %

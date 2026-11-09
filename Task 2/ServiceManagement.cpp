@@ -27,7 +27,7 @@ bool promptNumber(const string& label, int minValue, int maxValue, int& out) {
             int value=atoi(input.c_str());
             if (value>=minValue && value<=maxValue) { out=value; return true; }
         }
-        cout << "  Invalid selection. Enter a number from " << minValue << " to " << maxValue << ".\n";
+        cout << "*Invalid selection. Enter a number from " << minValue << " to " << maxValue << ".\n" << endl ;
     }
     return false;
 }
