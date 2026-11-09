@@ -1,8 +1,6 @@
-// =============================================================================
-// FILE: Task 2/ServicePriorityQueue.hpp
 // TASK 2: Priority Queue and shared service-request definitions
 // Priority Queue: sorted doubly linked list
-// =============================================================================
+
 #ifndef SERVICE_PRIORITY_QUEUE_HPP
 #define SERVICE_PRIORITY_QUEUE_HPP
 

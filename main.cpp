@@ -252,11 +252,6 @@ void initTask3ResourcesFromCSV() {
     r = task4_module::resourceHead;
     int idx = 0;
     while (r != NULL && idx < g_task3Manager.getQueue().size()) {
-        // Restore Task 3 transaction count from Resources.csv
-        const task3::Resource* countRes = g_task3Manager.getQueue().at(idx);
-        if (countRes != NULL) {
-            g_task3Manager.setTransactionsHandled(countRes->resourceId, atoi(r->transactionsHandled.c_str()));
-        }
         if (r->currentStatus == "Occupied" && !r->currentParcelID.empty()) {
             string canonPID = toCanonicalParcelID(r->currentParcelID);
             task2::ServiceRequestRecord* req = g_task2Manager.findRequestById(r->currentRequestID);
@@ -300,41 +295,42 @@ string syncTask2AssignResource(const string& parcelID,
 
     task3::OpResult t3Res = g_task3Manager.assignAutomatic(canonPID, requestID, sEnum);
     outNote = t3Res.message;
-
-    string expectedTypeStr = task3::toText(task3::requiredResourceFor(sEnum));
-    task4_module::Resource* chosenCSVRes = NULL;
-
-    task3::Resource* holder = g_task3Manager.findByParcel(canonPID);
-    if (holder != NULL) {
-        size_t lb = holder->location.find("[RES");
-        size_t rb = holder->location.find(']', lb != string::npos ? lb : 0);
-        if (lb != string::npos && rb != string::npos && rb > lb + 1) {
-            string csvID = holder->location.substr(lb + 1, rb - lb - 1);
-            chosenCSVRes = task4_module::findResource(csvID);
-        }
-    }
-    if (chosenCSVRes == NULL) {
-        task4_module::Resource* cur = task4_module::resourceHead;
-        while (cur != NULL) {
-            if (cur->resourceType == expectedTypeStr && cur->currentStatus == "Available") {
-                chosenCSVRes = cur;
-                break;
-            }
-            cur = cur->next;
-        }
+    if (!t3Res.ok) {
+        // Do not fabricate a Task 4 assignment when Task 3 rejected allocation.
+        return "";
     }
 
-    if (chosenCSVRes != NULL) {
-        chosenCSVRes->currentStatus    = "Occupied";
-        chosenCSVRes->currentParcelID  = parcelID;
-        chosenCSVRes->currentRequestID = requestID;
-        task4_module::saveResources();
-        return chosenCSVRes->resourceID;
+    // Mirror the exact resource selected by Task 3. Do not choose an arbitrary
+    // available Task 4 resource because that could make the two modules disagree.
+    task3::Resource* holder = g_task3Manager.findByRequest(requestID);
+    if (holder == NULL) holder = g_task3Manager.findByParcel(canonPID);
+    if (holder == NULL) {
+        outNote += " Task 3 reported success but its assigned resource could not be located.";
+        return "";
     }
-    if (holder != NULL) {
-        return holder->resourceId;
+
+    // Task 3's generated ID (for example CC01) differs from the Task 4 CSV ID
+    // (for example RES001). initTask3ResourcesFromCSV preserves the Task 4 ID
+    // in the location text as "[RES001]"; use that exact mapping here.
+    string task4ResourceID;
+    size_t lb = holder->location.find("[RES");
+    size_t rb = holder->location.find(']', lb != string::npos ? lb : 0);
+    if (lb != string::npos && rb != string::npos && rb > lb + 1)
+        task4ResourceID = holder->location.substr(lb + 1, rb - lb - 1);
+
+    task4_module::Resource* chosenCSVRes = task4ResourceID.empty()
+        ? NULL : task4_module::findResource(task4ResourceID);
+    if (chosenCSVRes == NULL || chosenCSVRes->currentStatus != "Available") {
+        g_task3Manager.releaseResource(holder->resourceId);
+        outNote += " The mapped Task 4 resource record is missing or not Available; allocation was rolled back.";
+        return "";
     }
-    return "";
+
+    chosenCSVRes->currentStatus    = "Occupied";
+    chosenCSVRes->currentParcelID  = parcelID;
+    chosenCSVRes->currentRequestID = requestID;
+    task4_module::saveResources();
+    return chosenCSVRes->resourceID;
 }
 
 bool syncTask2ReleaseResource(const string& parcelID,
@@ -615,7 +611,7 @@ void runIntegratedTask1Bridge() {
                 }
                 string prevStatus = p->parcelStatus;
                 p->parcelStatus = targetStatusStr;
-                g_task2Manager.saveToCSV();
+                g_task2Manager.saveRequestsToCSV();
                 task2::syncTask2UpdateParcel(p->parcelID, targetStatusStr, "None");
                 task2::syncTask2RecordActivity(
                     p->parcelID, "", "", "Status Change", "ST01",
@@ -721,7 +717,7 @@ int main(int argc, char* argv[]) {
                 task4_module::saveResources();
                 task4_module::saveActivities();
             }
-            g_task2Manager.saveToCSV();
+            g_task2Manager.saveRequestsToCSV();
             std::cout << "\nAll CSV records saved. Thank you for using the Smart Campus Parcel System!\n";
             break;
         }
@@ -737,7 +733,7 @@ int main(int argc, char* argv[]) {
                 task3::runTask3Module(g_task3Manager);
                 break;
             case 4:
-                g_task2Manager.saveToCSV();
+                g_task2Manager.saveRequestsToCSV();
                 task4_module::freeAllRecords();
                 while (!task4_module::undoStack.isEmpty()) task4_module::undoStack.pop();
                 task4_module::activityHead = task4_module::activityTail = NULL;

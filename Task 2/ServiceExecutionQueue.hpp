@@ -185,9 +185,14 @@ private:
         return "Processing";
     }
     static string parcelStatusForCompletion(const string& serviceType) {
+        // Task 1 uses Collected for both recipient hand-over and successful delivery.
+        // Special Handling is complete when it is ready for the recipient to collect.
+        if (serviceType == "Recipient Collection") return "Collected";
+        if (serviceType == "Campus Delivery") return "Collected";
+        if (serviceType == "Re-delivery") return "Collected";
         if (serviceType == "Special Handling") return "Ready for Collection";
-        // Task 1's supplied status vocabulary has no separate Delivered status.
-        return "Collected";
+        // Return to Sender is finalised by returnServiceRequest(), not completion.
+        return "Processing";
     }
     void printHistoricalRecursive(RequestNodeType* cur, int& shown) const {
         if (!cur) return;
@@ -361,9 +366,9 @@ public:
         return true;
     }
 
-    bool saveToCSV(const string& parcelPath = "", const string& requestPath = "") const {
+    // Save ServiceRequests.csv using standard ofstream
+    bool saveRequestsToCSV(const string& requestPath = "") const {
         string requestTarget = requestPath.empty() ? activeRequestCsvPath : requestPath;
-        string parcelTarget = parcelPath.empty() ? activeParcelCsvPath : parcelPath;
         ofstream ro(requestTarget.c_str());
         if (!ro.is_open()) return false;
         ro << "RequestID,ParcelID,RecipientID,RecipientName,ServiceType,RequestDateTime,RequestStatus,RequestDetails,CreatedByStaffID,UrgencyType,ReturnReason,CancelReason,AssignedResourceID,ArrivalSeq\n";
@@ -375,8 +380,13 @@ public:
                << csvEscape(r.urgencyType) << ',' << csvEscape(r.returnReason) << ',' << csvEscape(r.cancelReason) << ','
                << csvEscape(r.assignedResourceID) << ',' << r.arrivalSeq << '\n';
         }
-        ro.close(); if (!ro) return false;
+        ro.close();
+        return (bool)ro;
+    }
 
+    // Save Parcels.csv using standard ofstream
+    bool saveParcelsToCSV(const string& parcelPath = "") const {
+        string parcelTarget = parcelPath.empty() ? activeParcelCsvPath : parcelPath;
         ofstream po(parcelTarget.c_str());
         if (!po.is_open()) return false;
         po << "ParcelID,RecipientID,RecipientName,CompanyID,DeliveryCompany,ParcelType,CategoryID,ArrivalDateTime,ParcelStatus,HandlingNotes\n";
@@ -386,7 +396,20 @@ public:
                << csvEscape(p->categoryID) << ',' << csvEscape(p->arrivalDateTime) << ',' << csvEscape(p->parcelStatus) << ','
                << csvEscape(p->handlingNotes) << '\n';
         }
-        po.close(); return (bool)po;
+        po.close();
+        return (bool)po;
+    }
+
+    bool saveToCSV(const string& parcelPath = "", const string& requestPath = "") const {
+        return saveRequestsToCSV(requestPath) && saveParcelsToCSV(parcelPath);
+    }
+
+    bool saveTask2Data() const {
+#ifdef INTEGRATED_SYSTEM_BUILD
+        return saveRequestsToCSV();
+#else
+        return saveToCSV();
+#endif
     }
 
     Task2Result createServiceRequest(const string& parcelID, const string& recipientID,
@@ -431,10 +454,12 @@ public:
         syncTask2UpdateParcel(p->parcelID,p->parcelStatus,serviceType);
         appendActivity(r,"Service Request Creation",r.createdByStaffID,prevParcel,p->parcelStatus,"","Pending","",
                        serviceType+" request created; urgency: "+urgencyType,true);
-        bool saved=saveToCSV();
-        return {true,"Created "+r.requestID+" | Score "+to_string(findRequestById(r.requestID)->priorityScore)+
-            " | Status: Pending | Queue: "+(findRequestById(r.requestID)->priorityScore>=45 ? "Priority" : "Normal")+
-            (saved ? ". Saved to CSV." : ". WARNING: CSV save failed; check file permissions/path.")};
+        bool saved=saveTask2Data();
+        ServiceRequestRecord* created=findRequestById(r.requestID);
+        int finalScore = created ? created->priorityScore : r.priorityScore;
+        return {true,"Created "+r.requestID+" | Score "+to_string(finalScore)+
+            " | Status: Pending | Queue: "+(finalScore>=45 ? "Priority" : "Normal")+
+            (saved ? ". Saved to CSV." : ". WARNING: CSV save failed.")};
     }
     // Backward-compatible overload for any existing Task 2 callers.
     Task2Result createServiceRequest(const string& parcelID, const string& recipientID,
@@ -465,12 +490,18 @@ public:
                 return {false,"Request is not present in either Pending queue. Rebuild and try again."};
         }
         ServiceRequestRecord* master=findRequestById(selected.requestID);
-        if (!master) return {false,"Master request record could not be found."};
+        if (!master) { rebuildActiveStructures(); return {false,"Master request record could not be found."}; }
         ParcelNodeType* p=findParcelById(master->parcelID);
         string prevParcel=p ? p->parcelStatus : "Pending";
         string nextParcel=parcelStatusForProcessing(master->serviceType);
         string resourceNote;
         string resource=syncTask2AssignResource(master->parcelID,master->requestID,master->serviceType,resourceNote);
+#ifdef INTEGRATED_SYSTEM_BUILD
+        if (resource.empty()) {
+            rebuildActiveStructures();
+            return {false,"Request remains Pending because no suitable resource was assigned. "+resourceNote};
+        }
+#endif
         master->requestStatus="Processing"; master->assignedResourceID=resource;
         master->priorityScore=selected.priorityScore; master->carryOver=selected.carryOver;
         if (p) p->parcelStatus=nextParcel;
@@ -479,7 +510,7 @@ public:
             prevParcel,nextParcel,"Pending","Processing",resource,
             "Request moved from Pending to Processing"+(resource.empty()?string(""):"; resource "+resource),true);
         rebuildActiveStructures();
-        bool saved=saveToCSV();
+        bool saved=saveTask2Data();
         return {true,"Started "+master->requestID+" (Pending -> Processing)"+
             (resource.empty()?"":" | Resource: "+resource)+(saved?". Saved to CSV.":". WARNING: CSV save failed.")};
     }
@@ -503,7 +534,7 @@ public:
         syncTask2UpdateParcel(r->parcelID,nextParcel,r->serviceType);
         appendActivity(*r,"Status Change",staffID,prevParcel,nextParcel,"Processing","Completed",resource,
             trimStr(note).empty()?"Service request completed":trimStr(note),false);
-        rebuildActiveStructures(); bool saved=saveToCSV();
+        rebuildActiveStructures(); bool saved=saveTask2Data();
         return {true,"Completed "+r->requestID+" (Processing -> Completed)"+
             (saved?". Saved to CSV.":". WARNING: CSV save failed.")};
     }
@@ -524,7 +555,7 @@ public:
         syncTask2UpdateParcel(r->parcelID,"Returned",r->serviceType);
         appendActivity(*r,"Return",staffID,prevParcel,"Returned","Processing","Returned",resource,
             "Return reason: "+r->returnReason,false);
-        rebuildActiveStructures(); bool saved=saveToCSV();
+        rebuildActiveStructures(); bool saved=saveTask2Data();
         return {true,"Returned "+r->requestID+". Reason saved separately."+
             (saved?" Saved to CSV.":" WARNING: CSV save failed.")};
     }
@@ -546,7 +577,7 @@ public:
         syncTask2UpdateParcel(r->parcelID,"Cancelled",r->serviceType);
         appendActivity(*r,"Cancellation",staffID,prevParcel,"Cancelled",prevReq,"Cancelled",resource,
             "Cancellation reason: "+r->cancelReason,false);
-        rebuildActiveStructures(); bool saved=saveToCSV();
+        rebuildActiveStructures(); bool saved=saveTask2Data();
         return {true,"Cancelled "+r->requestID+" ("+prevReq+" -> Cancelled). Reason saved separately."+
             (saved?" Saved to CSV.":" WARNING: CSV save failed.")};
     }
@@ -683,25 +714,44 @@ public:
 
     static void runExceptionVerificationSuite() {
         cout << "\n=== TASK 2 EXCEPTION / PRIORITY VERIFICATION ===\n";
-        ServicePriorityQueue emptyQueue;
+        ServicePriorityQueue emptyPriority;
+        ServiceExecutionQueue emptyNormal;
         ServiceRequestRecord out;
-        cout << "1. Empty Priority Queue dequeue : " << (!emptyQueue.dequeue(out) ? "PASS" : "FAIL") << "\n";
+        cout << "1. Empty Priority Queue dequeue : " << (!emptyPriority.dequeue(out) ? "PASS" : "FAIL") << "\n";
+        cout << "2. Empty Normal Queue dequeue   : " << (!emptyNormal.deleteQueue(out) ? "PASS" : "FAIL") << "\n";
+
         ServiceRequestRecord carry, fresh;
         carry.requestID="REQ0001"; carry.carryOver=true; carry.priorityScore=50;
         carry.requestDateTime="2026-11-07 09:00"; carry.arrivalSeq=1;
         fresh.requestID="REQ0002"; fresh.carryOver=false; fresh.priorityScore=100;
         fresh.requestDateTime="2026-11-08 06:10"; fresh.arrivalSeq=2;
-        cout << "2. Carry-over precedes new request : " << (hasHigherPriority(carry,fresh) ? "PASS" : "FAIL") << "\n";
+        cout << "3. Carry-over precedes new request : " << (hasHigherPriority(carry,fresh) ? "PASS" : "FAIL") << "\n";
+
         ServiceRequestRecord earlier=carry, later=carry;
         earlier.carryOver=false; later.carryOver=false;
         earlier.priorityScore=later.priorityScore=60;
         later.requestDateTime="2026-11-07 22:00"; later.arrivalSeq=2;
-        cout << "3. Earlier timestamp wins equal score : " << (hasHigherPriority(earlier,later) ? "PASS" : "FAIL") << "\n";
-        cout << "4. Separate urgency + parcel bonuses : "
+        cout << "4. Earlier timestamp wins equal score : " << (hasHigherPriority(earlier,later) ? "PASS" : "FAIL") << "\n";
+        cout << "5. Separate urgency + parcel bonuses : "
              << (calculatePriorityScore("Recipient Collection","Emergency","Fragile Parcel",0)==70 ? "PASS" : "FAIL") << "\n";
-        cout << "5. Four-digit Request ID formatting : REQ" << setw(4) << setfill('0') << 2020 << setfill(' ') << "\n";
+        cout << "6. Valid staff IDs ST01 and ST30 : "
+             << (isValidStaffID("ST01") && isValidStaffID("ST30") ? "PASS" : "FAIL") << "\n";
+        cout << "7. Reject invalid staff IDs ST00/ST31/STF001/ST1 : "
+             << (!isValidStaffID("ST00") && !isValidStaffID("ST31") &&
+                 !isValidStaffID("STF001") && !isValidStaffID("ST1") ? "PASS" : "FAIL") << "\n";
+        cout << "8. Parcel ID format P followed by four digits : "
+             << (isValidParcelIDFormat("P1021") && !isValidParcelIDFormat("P1ABC") &&
+                 !isValidParcelIDFormat("P123XYZ") ? "PASS" : "FAIL") << "\n";
+        cout << "9. Full identifier comparison prevents numeric-only matches : "
+             << (!sameParcelID("P1001","X1001") && !sameRecipientID("REC001","XYZ001") ? "PASS" : "FAIL") << "\n";
+        cout << "10. Completion status follows Task 1 hand-over vocabulary : "
+             << (parcelStatusForCompletion("Recipient Collection")=="Collected" &&
+                 parcelStatusForCompletion("Campus Delivery")=="Collected" &&
+                 parcelStatusForCompletion("Special Handling")=="Ready for Collection" &&
+                 parcelStatusForCompletion("Re-delivery")=="Collected" ? "PASS" : "FAIL") << "\n";
+        cout << "11. Four-digit Request ID formatting : REQ" << setw(4) << setfill('0') << 2020 << setfill(' ') << "\n";
     }
 };
 
-}
+} // namespace task2
 #endif
