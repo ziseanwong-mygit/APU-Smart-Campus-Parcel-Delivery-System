@@ -304,9 +304,42 @@ int transactionsBefore(const Task3Snapshot& snap, const string& resourceId) {
     return -1;
 }
 
+// Parcel status while a request is being handled (same rule as Task 2's startProcessingRequest).
+string parcelStatusWhileProcessing(const string& serviceType) {
+    if (serviceType == "Recipient Collection") return "Ready for Collection";
+    if (serviceType == "Campus Delivery" || serviceType == "Re-delivery") return "Out for Delivery";
+    return "Processing";
+}
+
 void reconcileTask2WithTask3(const Task3Snapshot& before) {
     for (task2::RequestNodeType* n = g_task2Manager.getMasterHead(); n != NULL; n = n->link) {
         task2::ServiceRequestRecord& r = n->info;
+
+        // A Pending request that was assigned in the Task 3 menu: Task 2 moves it to Processing.
+        // It may still be at the resource, or it may already have been released during the same visit.
+        if (r.requestStatus == "Pending") {
+            const task3::Resource* handler = g_task3Manager.findByRequest(r.requestID);
+            if (handler == NULL) {
+                const task3::ResourceCircularQueue& queue = g_task3Manager.getQueue();
+                for (int i = 0; i < queue.size() && handler == NULL; ++i) {
+                    const task3::Resource* res = queue.at(i);
+                    int was = transactionsBefore(before, res->resourceId);
+                    if (res->lastRequestId == r.requestID && was >= 0 && res->transactionsHandled > was) handler = res;
+                }
+            }
+            if (handler == NULL) continue;
+            task2::Task2Result moved = g_task2Manager.applyRequestStatusChange(r.requestID, "Processing");
+            if (!moved.ok) {
+                cout << "  [Task 2] WARNING: " << r.requestID << " was assigned to " << handler->resourceId
+                     << " in Task 3 but could not start: " << moved.message << "\n";
+                continue;
+            }
+            r.assignedResourceID = handler->resourceId;
+            task2::syncTask2UpdateParcel(r.parcelID, parcelStatusWhileProcessing(r.serviceType), r.serviceType);
+            cout << "  [Task 2] " << r.requestID << ": Pending -> Processing (resource " << handler->resourceId << ").\n";
+            // Falls through: if the resource already released it, it is completed below.
+        }
+
         if (r.requestStatus != "Processing") continue;
         task3::Resource* holder = g_task3Manager.findByRequest(r.requestID);
         if (holder == NULL) holder = g_task3Manager.findByParcel(toCanonicalParcelID(r.parcelID));
