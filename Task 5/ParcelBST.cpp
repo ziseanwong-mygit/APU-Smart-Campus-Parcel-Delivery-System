@@ -66,6 +66,12 @@ ParcelBST::ParcelBST(bool) : root(0), count(0) {}
 
 ParcelBST::~ParcelBST() { destroy(root); }
 
+void ParcelBST::clear() {
+    destroy(root);
+    root = 0;
+    count = 0;
+}
+
 // Postorder: children must be freed before their parent.
 void ParcelBST::destroy(Node* n) {
     if (!n) return;

@@ -119,30 +119,6 @@ string toCanonicalRecipientID(const string& rawRecID) {
     return task2::toUpperStr(task2::trimStr(rawRecID));
 }
 
-string toCanonicalName(const string& rawName) {
-    string out;
-    for (size_t i = 0; i < rawName.size(); ++i) {
-        char c = rawName[i];
-        if (isLetterChar(c) || c == ' ' || c == '-' || c == '.' || c == '\'') {
-            out += c;
-        }
-    }
-    out = task2::trimStr(out);
-    return out.empty() ? "Campus Recipient" : out;
-}
-
-string toCanonicalCompany(const string& rawComp) {
-    string out;
-    for (size_t i = 0; i < rawComp.size(); ++i) {
-        char c = rawComp[i];
-        if (isLetterChar(c) || isDigitChar(c) || c == ' ' || c == '-' || c == '&') {
-            out += c;
-        }
-    }
-    out = task2::trimStr(out);
-    return out.empty() ? "Campus Express" : out;
-}
-
 task3::ServiceType toTask3ServiceEnum(const string& st) {
     if (st == "Recipient Collection") return task3::ServiceType::RecipientCollection;
     if (st == "Campus Delivery")      return task3::ServiceType::CampusDelivery;
@@ -173,22 +149,33 @@ void ensureTask4MemoryLoaded() {
     }
 }
 
+// "2026-11-06T09:00:00Z" (Task 1's internal text) -> "2026-11-06 09:00" (the team text used by the other tasks).
+string toTeamDateTime(const string& iso) {
+    if (iso.size() < 16) return iso;
+    return iso.substr(0, 10) + " " + iso.substr(11, 5);
+}
+
+// Task 5's tree is an index of Task 1's parcels, rebuilt from scratch (names and companies exactly as Task 1
+// stores them). It is rebuilt after other modules change parcels; Task 5's own insert/update/delete change
+// Task 1 first and then the tree, so the AVL operations stay visible.
 void syncParcelsIntoTask5BST() {
-    task2::ParcelNodeType* p = g_task2Manager.getParcelHead();
-    while (p != NULL) {
+    g_task5Tree.clear();
+    task1::ParcelList all = task1::sharedParcelService().allParcels();
+    for (int i = 0; i < all.count; ++i) {
+        const task1::Parcel& src = *all.items[i];
         Parcel bstParcel;
-        bstParcel.parcelID        = toCanonicalParcelID(p->parcelID);
-        bstParcel.recipientID     = toCanonicalRecipientID(p->recipientID);
-        bstParcel.recipientName   = toCanonicalName(p->recipientName);
-        bstParcel.deliveryCompany = toCanonicalCompany(p->deliveryCompany);
-        bstParcel.parcelType      = isValidParcelType(p->parcelType) ? p->parcelType : "Standard Parcel";
-        bstParcel.arrivalDateTime = task2::trimStr(p->arrivalDateTime);
-        bstParcel.status          = isValidStatus(p->parcelStatus) ? p->parcelStatus : "Received";
+        bstParcel.parcelID        = src.parcelId;
+        bstParcel.recipientID     = src.recipientId;
+        bstParcel.recipientName   = src.recipientName;
+        bstParcel.deliveryCompany = src.deliveryCompany;
+        bstParcel.parcelType      = task1::toDisplay(src.type);
+        bstParcel.arrivalDateTime = toTeamDateTime(src.arrivalDateTime);
+        bstParcel.status          = task1::toDisplay(src.status);
 
         bstParcel.serviceType = NO_SERVICE;
         task2::RequestNodeType* reqCur = g_task2Manager.getMasterHead();
         while (reqCur != NULL) {
-            if (task2::sameParcelID(reqCur->info.parcelID, p->parcelID) &&
+            if (task2::sameParcelID(reqCur->info.parcelID, src.parcelId) &&
                 isValidServiceType(reqCur->info.serviceType)) {
                 bstParcel.serviceType = reqCur->info.serviceType;
                 if (reqCur->info.requestStatus == "Pending" || reqCur->info.requestStatus == "Processing") {
@@ -199,23 +186,10 @@ void syncParcelsIntoTask5BST() {
         }
 
         string msg;
-        bool stored;
-        if (g_task5Tree.search(bstParcel.parcelID) == NULL) {
-            stored = g_task5Tree.insert(bstParcel, msg);
-        } else {
-            stored = g_task5Tree.update(bstParcel.parcelID, bstParcel, msg);
-        }
-        if (!stored) {
+        if (!g_task5Tree.insert(bstParcel, msg)) {
             cout << "  [Task 5] Parcel " << bstParcel.parcelID << " not indexed: " << msg << "\n";
         }
-        p = p->link;
     }
-}
-
-// "2026-11-06T09:00:00Z" (Task 1's internal text) -> "2026-11-06 09:00" (the team text used by the other tasks).
-string toTeamDateTime(const string& iso) {
-    if (iso.size() < 16) return iso;
-    return iso.substr(0, 10) + " " + iso.substr(11, 5);
 }
 
 void copyTask1ParcelInto(const task1::Parcel& src, task2::ParcelNodeType& dst) {
@@ -759,6 +733,73 @@ void displaySystemWideDashboard() {
 
 } // namespace integration
 
+// Task 5's insert / update / delete go through Task 1, which owns the parcel records. Each hook returns false
+// with Task 1's reason when it refuses (then nothing has changed). On success the parcel is filled in with what
+// Task 1 stored (it tidies names and may set the arrival), so Task 5's tree matches Task 1.
+static bool task1TypeFromText(const string& text, task1::ParcelType& out) {
+    for (int i = 0; i < 5; ++i) {
+        task1::ParcelType t = static_cast<task1::ParcelType>(i);
+        if (task1::toDisplay(t) == text) { out = t; return true; }
+    }
+    return false;
+}
+
+static void fillTask5ParcelFromTask1(Parcel& p, const task1::Parcel& src) {
+    p.recipientID     = src.recipientId;
+    p.recipientName   = src.recipientName;
+    p.deliveryCompany = src.deliveryCompany;
+    p.parcelType      = task1::toDisplay(src.type);
+    p.arrivalDateTime = integration::toTeamDateTime(src.arrivalDateTime);
+    p.status          = task1::toDisplay(src.status);
+}
+
+bool ownerInsertParcel(Parcel& p, string& message) {
+    task1::NewParcelInput in;
+    in.parcelId = p.parcelID;
+    in.recipientId = p.recipientID;
+    in.recipientName = p.recipientName;
+    in.deliveryCompany = p.deliveryCompany;
+    if (!task1TypeFromText(p.parcelType, in.type)) { message = "[Task 1] Unknown parcel type."; return false; }
+    in.arrivalDateTime = p.arrivalDateTime;
+    const task1::Parcel* created = NULL;
+    task1::OpResult r = task1::sharedParcelService().registerParcel(in, created);
+    if (!r.ok || created == NULL) { message = "[Task 1] " + r.message; return false; }
+    task1::saveSharedParcels();
+    fillTask5ParcelFromTask1(p, *created);
+    message = "";
+    return true;
+}
+
+bool ownerUpdateParcel(const string& oldID, Parcel& p, string& message) {
+    if (p.parcelID != oldID) { message = "[Task 1] The Parcel ID cannot be changed."; return false; }
+    task1::ParcelEdit edit;
+    edit.setName = edit.setRecipientId = edit.setCompany = edit.setType = edit.setArrival = true;
+    edit.name = p.recipientName;
+    edit.recipientId = p.recipientID;
+    edit.company = p.deliveryCompany;
+    if (!task1TypeFromText(p.parcelType, edit.type)) { message = "[Task 1] Unknown parcel type."; return false; }
+    edit.arrival = p.arrivalDateTime;
+    task1::ParcelService& owner = task1::sharedParcelService();
+    task1::OpResult r = owner.updateParcelDetails(oldID, edit);
+    if (!r.ok) { message = "[Task 1] " + r.message; return false; }
+    task1::saveSharedParcels();
+    const task1::Parcel* now = owner.findById(oldID);
+    if (now != NULL) fillTask5ParcelFromTask1(p, *now);
+    message = "";
+    return true;
+}
+
+bool ownerDeleteParcel(const string& parcelID, string& message) {
+    task1::ParcelService& owner = task1::sharedParcelService();
+    task1::OpResult check = owner.canRemove(parcelID);
+    if (!check.ok) { message = "[Task 1] " + check.message; return false; }
+    task1::OpResult r = owner.removeRecord(parcelID);
+    if (!r.ok) { message = "[Task 1] " + r.message; return false; }
+    task1::saveSharedParcels();
+    message = "";
+    return true;
+}
+
 // Task 4's manual "record activity": the three status changes go through the modules that own the records,
 // so every owner's rules still apply. The checks that need no change come first; the resource (the one step
 // that can still be refused) is done before the request and the parcel.
@@ -994,10 +1035,15 @@ int main(int argc, char* argv[]) {
                 ensureTask4MemoryLoaded();
                 afterParcelOwnerChanged();
                 break;
-            case 5:
-                syncParcelsIntoTask5BST();
-                runTask5Menu(g_task5Tree);
+            case 5: {
+                Task1Snapshot before;
+                snapshotTask1(before);
+                runTask5Menu(g_task5Tree);     // inserts, updates and deletes go through Task 1
+                logTask1Changes(before);
+                refreshTask2Parcels();
+                refreshTask4Parcels();
                 break;
+            }
             case 6:
                 displaySystemWideDashboard();
                 break;

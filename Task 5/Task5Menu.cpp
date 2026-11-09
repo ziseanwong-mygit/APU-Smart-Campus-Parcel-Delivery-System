@@ -7,6 +7,15 @@
 #include "Task5Menu.hpp"
 using namespace std;
 
+#ifdef INTEGRATED_SYSTEM_BUILD
+// Integrated system: Task 1 owns the parcel records, so Task 5 asks Task 1 first (implemented in main.cpp).
+// Each returns false with the reason when Task 1 refuses; then nothing has changed. On success the parcel is
+// filled in with what Task 1 actually stored, so the tree matches Task 1.
+bool ownerInsertParcel(Parcel& p, string& message);
+bool ownerUpdateParcel(const string& oldID, Parcel& p, string& message);
+bool ownerDeleteParcel(const string& parcelID, string& message);
+#endif
+
 namespace {
 
 string readLine(const string& prompt) {
@@ -66,15 +75,15 @@ string pickFrom(const string& title, const char* const list[], int n) {
 }
 
 // Reads one parcel from the keyboard. The service type is not asked: it belongs to Task 2.
-Parcel readParcel() {
+Parcel readParcel(bool askId = true, bool askStatus = true) {
     Parcel p;
-    p.parcelID = readId("Parcel ID (e.g. P1001): ");
+    if (askId) p.parcelID = readId("Parcel ID (e.g. P1001): ");
     p.recipientID = readId("Recipient ID (e.g. REC001): ");
     p.recipientName = collapseSpaces(readLine("Recipient Name: "));
     p.deliveryCompany = collapseSpaces(readLine("Delivery Company: "));
     p.parcelType = pickFrom("Parcel Type / Category:", PARCEL_TYPES, PARCEL_TYPE_COUNT);
     p.arrivalDateTime = trimText(readLine("Arrival (e.g. 2026-11-06 09:00): "));
-    p.status = pickFrom("Parcel Status:", PARCEL_STATUSES, STATUS_COUNT);
+    if (askStatus) p.status = pickFrom("Parcel Status:", PARCEL_STATUSES, STATUS_COUNT);
     p.serviceType = NO_SERVICE;
     return p;
 }
@@ -142,11 +151,25 @@ void runTask5Menu(ParcelBST& tree) {
         string msg;
         switch (choice) {
         case 1: {
+#ifdef INTEGRATED_SYSTEM_BUILD
+            // The status is not asked: Task 1 registers every new parcel as "Received".
+            Parcel p = readParcel(true, false);
+            p.status = "Received";
+            string error = validateParcel(p);
+            if (!error.empty()) { cout << "[ERROR] " << error << endl; break; }
+            if (tree.search(p.parcelID)) { cout << "[ERROR] Duplicate Parcel ID: " << p.parcelID << " already exists." << endl; break; }
+            if (!ownerInsertParcel(p, msg)) { cout << "[ERROR] " << msg << endl; break; }
+            bool ok = tree.insert(p, msg);
+            cout << (ok ? "[OK] " : "[ERROR] ") << msg << " (registered in Task 1 as Received)" << endl;
+            if (ok) tree.displayParcel(p);
+            break;
+#else
             Parcel p = readParcel();
             bool ok = tree.insert(p, msg);
             cout << (ok ? "[OK] " : "[ERROR] ") << msg << endl;
             if (ok) tree.displayParcel(p);
             break;
+#endif
         }
         case 2: {
             string id = readId("Parcel ID to search: ");
@@ -161,15 +184,36 @@ void runTask5Menu(ParcelBST& tree) {
             if (tree.isEmpty()) { cout << "[ERROR] Cannot update: the parcel structure is empty." << endl; break; }
             const Parcel* found = tree.search(id);
             if (!found) { cout << "[ERROR] Cannot update: Parcel " << id << " does not exist." << endl; break; }
+#ifdef INTEGRATED_SYSTEM_BUILD
+            if (!isValidParcelID(id)) { cout << "[ERROR] Invalid Parcel ID (expected P + 4 digits, e.g. P1001)." << endl; break; }
+            cout << "Enter new details (Parcel ID and status cannot be changed here):" << endl;
+            Parcel p = readParcel(false, false);
+            p.parcelID = id;
+            p.status = found->status;               // status changes belong to Tasks 1-3
+            p.serviceType = found->serviceType;     // service type is owned by Task 2
+            string error = validateParcel(p);
+            if (!error.empty()) { cout << "[ERROR] " << error << endl; break; }
+            if (!ownerUpdateParcel(id, p, msg)) { cout << "[ERROR] " << msg << endl; break; }
+            bool ok = tree.update(id, p, msg);
+            cout << (ok ? "[OK] " : "[ERROR] ") << msg << endl;
+            break;
+#else
             cout << "Enter new details (Parcel ID may be changed):" << endl;
             Parcel p = readParcel();
             p.serviceType = found->serviceType;     // service type is owned by Task 2
             bool ok = tree.update(id, p, msg);
             cout << (ok ? "[OK] " : "[ERROR] ") << msg << endl;
             break;
+#endif
         }
         case 4: {
             string id = readId("Parcel ID to delete: ");
+#ifdef INTEGRATED_SYSTEM_BUILD
+            if (tree.isEmpty()) { cout << "[ERROR] Cannot delete: the parcel structure is empty." << endl; break; }
+            if (!isValidParcelID(id)) { cout << "[ERROR] Invalid Parcel ID (expected P + 4 digits, e.g. P1001)." << endl; break; }
+            if (!tree.search(id)) { cout << "[ERROR] Cannot delete: Parcel " << id << " does not exist." << endl; break; }
+            if (!ownerDeleteParcel(id, msg)) { cout << "[ERROR] " << msg << endl; break; }
+#endif
             bool ok = tree.remove(id, msg);
             cout << (ok ? "[OK] " : "[ERROR] ") << msg << endl;
             break;
@@ -186,17 +230,26 @@ void runTask5Menu(ParcelBST& tree) {
             cout << (found > 0 ? "[FOUND] " : (found == 0 ? "[NOT FOUND] " : "[ERROR] ")) << msg << endl;
             break;
         }
+#ifdef INTEGRATED_SYSTEM_BUILD
+        case 12:
+        case 14:
+            cout << "[ERROR] Not available in the integrated system: the tree is built from Task 1's parcels." << endl;
+            break;
+#else
         case 12: loadSample(tree); break;
+#endif
         case 13: {
             bool ok = tree.saveToFile(trimText(readLine("File name (e.g. parcels.csv): ")), msg);
             cout << (ok ? "[OK] " : "[ERROR] ") << msg << endl;
             break;
         }
+#ifndef INTEGRATED_SYSTEM_BUILD
         case 14: {
             bool ok = tree.loadFromFile(trimText(readLine("File name (e.g. data/task5_sample_parcels.csv): ")), msg);
             cout << (ok ? "[OK] " : "[ERROR] ") << msg << endl;
             break;
         }
+#endif
         case 0:  cout << "Exiting Task 5." << endl; break;
         default: cout << "[ERROR] Invalid menu choice." << endl;
         }
