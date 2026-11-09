@@ -1,25 +1,11 @@
-// =============================================================================
 // SMART CAMPUS PARCEL COLLECTION AND DELIVERY MANAGEMENT SYSTEM
-// INTEGRATED C++ PROTOTYPE (TASKS 1 - 5 MASTER LAUNCHER & BRIDGE)
-// COURSE: CT077-3-2-DSTR Data Structures (Assignment 2)
-// =============================================================================
-//
-// TEAM MEMBERS & COMPULSORY DATA STRUCTURES INTEGRATED:
+// COURSE: CT077-3-2-DSTR Data Structures (Assignment Part 2)
+
 // - Task 1 (Wong Zi Sean)  : Parcel Intake, Sorting & Processing Module
-//                            (Uses Task 1 Validators, StatusRules, DateTimeUtil)
 // - Task 2 (Lim Shu Ye)    : Parcel Service & Collection Management Module
-//                            [Priority Queue (Doubly Linked) + FIFO Linked Queue]
 // - Task 3 (Ong Zinn Hong) : Collection Counter & Delivery Resource Management
-//                            [Circular Queue (Array-Based Round-Robin)]
 // - Task 4 (Ooi Ker Min)   : Parcel Activity & Record Management Module
-//                            [Stack (LIFO Linked Undo Stack) + Linked Lists]
 // - Task 5 (Ong Jyong Vey) : Parcel Category Organisation Module
-//                            [Binary Search Tree / Self-Balancing AVL Tree]
-//
-// HOW TO COMPILE & RUN (ONE COMMAND, ZERO TEAMMATE CODE MODIFICATIONS):
-//   g++ -std=c++17 main.cpp -o ParcelSystem
-//   ./ParcelSystem        (or ParcelSystem.exe on Windows)
-// =============================================================================
 
 // Visual Studio: allow localtime / sscanf without the _s versions (must come before any #include).
 #ifndef _CRT_SECURE_NO_WARNINGS
@@ -32,17 +18,9 @@
 #include <fstream>
 #include <sstream>
 #include <string>
-#include <ctime>
 #include <iomanip>
-#include <cstdlib>
-#include <limits>
-#include <cctype>
-#include <climits>
-#include <cstdio>
 
-// -----------------------------------------------------------------------------
 // 1. INCLUDE TASK 1 (Wong Zi Sean - files in "Task 1/")
-// -----------------------------------------------------------------------------
 #include "Task 1/Parcel.cpp"
 #include "Task 1/StatusRules.cpp"
 #include "Task 1/StringUtil.cpp"
@@ -55,42 +33,23 @@
 #include "Task 1/Task1Api.cpp"
 #include "Task 1/SelfTest.cpp"
 
-// -----------------------------------------------------------------------------
 // 2. INCLUDE TASK 2 (Lim Shu Ye - files in "Task 2/")
-// -----------------------------------------------------------------------------
-#if __has_include("Task 2/ServiceManagement.cpp")
-    #include "Task 2/ServiceManagement.cpp"
-#elif __has_include("Task 2/Task2_ServiceManagement.cpp")
-    #include "Task 2/Task2_ServiceManagement.cpp"
-#elif __has_include("task2/ServiceManagement.cpp")
-    #include "task2/ServiceManagement.cpp"
-#elif __has_include("task2/Task2_ServiceManagement.cpp")
-    #include "task2/Task2_ServiceManagement.cpp"
-#endif
+#include "Task 2/ServiceManagement.cpp"
 
-// -----------------------------------------------------------------------------
 // 3. INCLUDE TASK 3 (Ong Zinn Hong - files in "Task 3/")
-// -----------------------------------------------------------------------------
 #include "Task 3/Resource.cpp"
 #include "Task 3/ResourceCircularQueue.cpp"
 #include "Task 3/ResourceManager.cpp"
 #include "Task 3/Task3Menu.cpp"
 
-// -----------------------------------------------------------------------------
-// 4. INCLUDE TASK 4 (Ooi Ker Min - Unmodified "Task 4/Task4_ParcelActivity.cpp")
-//    Wrapped inside namespace task4_module with #define main so Task 4's
-//    standalone main() becomes task4_module::runTask4Standalone() without
-//    editing a single character of Task4_ParcelActivity.cpp.
-// -----------------------------------------------------------------------------
+// 4. INCLUDE TASK 4 (Ooi Ker Min - files in "Task 4/")
 namespace task4_module {
 #define main runTask4Standalone
 #include "Task 4/Task4_ParcelActivity.cpp"
 #undef main
 } // namespace task4_module
 
-// -----------------------------------------------------------------------------
 // 5. INCLUDE TASK 5 (Ong Jyong Vey - Unmodified files in "Task 5/" or "task5/")
-// -----------------------------------------------------------------------------
 #include "Task 5/ParcelBST.cpp"
 #define readLine task5_readLine
 #define printMenu task5_printMenu
