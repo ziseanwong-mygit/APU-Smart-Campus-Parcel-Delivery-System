@@ -56,6 +56,21 @@ public:
     // Restores a resource's transaction count when loading saved data (e.g. Resources.csv).
     OpResult setTransactionsHandled(const string& resourceId, int count);
 
+    // ---------- Resources.csv (Task 3 owns this file) ----------
+    // For a resource that is Occupied in the file, Task 3 needs the service of its request. The caller can
+    // supply that (Task 2 knows it); without a lookup the service is derived from the resource type.
+    typedef ServiceType (*ServiceLookup)(const string& requestId, ResourceType type);
+
+    // Replaces the current resources with the ones in the file (columns: ResourceID, ResourceType, Location,
+    // CurrentStatus, CurrentParcelID, CurrentRequestID, TransactionsHandled). Every row goes through the normal
+    // registration / assignment rules; rows that break a rule are skipped and counted in the message.
+    // A missing file is success with no resources.
+    OpResult loadFromCSV(const string& path, ServiceLookup lookup = nullptr);
+    // Writes every resource, in queue (round-robin) order, to the file. Fails with a message if it cannot.
+    OpResult saveToCSV(const string& path) const;
+    // Removes every resource (the circular queue becomes empty and the ID numbers start again).
+    void clearAll();
+
     // Adds a few ready-made resources for demonstration. Only works when no resources exist yet.
     OpResult loadSampleResources();
 

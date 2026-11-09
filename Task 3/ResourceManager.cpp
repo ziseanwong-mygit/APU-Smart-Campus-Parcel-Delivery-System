@@ -4,6 +4,7 @@
 #include "ResourceManager.hpp"
 
 #include <cctype>
+#include <fstream>
 
 namespace task3 {
 
@@ -386,6 +387,139 @@ OpResult ResourceManager::setTransactionsHandled(const string& resourceId, int c
     }
     resource->transactionsHandled = count;
     return {true, resourceId + " transaction count set to " + to_string(count) + "."};
+}
+
+// ======================================================================
+// Resources.csv
+// ======================================================================
+
+namespace {
+
+// Splits one CSV line into fields (supports "quoted, fields"). Returns the number of fields found (<= maxFields).
+int splitCsvLine(const string& line, string fields[], int maxFields) {
+    int count = 0;
+    string current;
+    bool quoted = false;
+    for (size_t i = 0; i <= line.size(); i++) {
+        char c = (i < line.size()) ? line[i] : ',';
+        if (quoted) {
+            if (c == '"' && i + 1 < line.size() && line[i + 1] == '"') { current += '"'; i++; }
+            else if (c == '"') quoted = false;
+            else current += c;
+        } else if (c == '"') {
+            quoted = true;
+        } else if (c == ',') {
+            if (count < maxFields) fields[count] = current;
+            count++;
+            current.clear();
+        } else if (c != '\r') {
+            current += c;
+        }
+    }
+    return count < maxFields ? count : maxFields;
+}
+
+string csvField(const string& text) {
+    if (text.find_first_of(",\"") == string::npos) return text;
+    string out = "\"";
+    for (char c : text) {
+        if (c == '"') out += "\"\"";
+        else out += c;
+    }
+    return out + "\"";
+}
+
+bool parseResourceType(const string& text, ResourceType& out) {
+    for (int i = 0; i < RESOURCE_TYPE_COUNT; i++) {
+        if (trimText(text) == toText(static_cast<ResourceType>(i))) {
+            out = static_cast<ResourceType>(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool parseResourceStatus(const string& text, ResourceStatus& out) {
+    for (int i = 0; i < 4; i++) {
+        if (trimText(text) == toText(static_cast<ResourceStatus>(i))) {
+            out = static_cast<ResourceStatus>(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+ServiceType defaultServiceFor(ResourceType type) {
+    switch (type) {
+        case ResourceType::CollectionCounter:      return ServiceType::RecipientCollection;
+        case ResourceType::DeliveryDesk:           return ServiceType::ReturnToSender;
+        case ResourceType::SpecialHandlingCounter: return ServiceType::SpecialHandling;
+        case ResourceType::DeliveryPersonnel:      return ServiceType::CampusDelivery;
+    }
+    return ServiceType::RecipientCollection;
+}
+
+}  // namespace
+
+void ResourceManager::clearAll() {
+    Resource ignored;
+    while (resources.dequeue(ignored)) {
+    }
+    for (int i = 0; i < RESOURCE_TYPE_COUNT; i++) {
+        nextNumber[i] = 1;
+    }
+}
+
+OpResult ResourceManager::loadFromCSV(const string& path, ServiceLookup lookup) {
+    ifstream file(path.c_str());
+    if (!file) {
+        return {true, "No resource file found (" + path + "): starting with no resources."};
+    }
+    clearAll();
+    string line;
+    string f[7];
+    int loaded = 0;
+    int skipped = 0;
+    getline(file, line);   // header row
+    while (getline(file, line)) {
+        if (trimText(line).empty()) continue;
+        if (splitCsvLine(line, f, 7) < 7) { skipped++; continue; }
+        for (int i = 0; i < 7; i++) f[i] = trimText(f[i]);
+        ResourceType type;
+        ResourceStatus status;
+        if (!parseResourceType(f[1], type) || !parseResourceStatus(f[3], status)) { skipped++; continue; }
+        if (!registerResource(type, f[2], f[0]).ok) { skipped++; continue; }
+        loaded++;
+        if (status == ResourceStatus::Occupied && !f[4].empty()) {
+            ServiceType service = lookup != nullptr ? lookup(f[5], type) : defaultServiceFor(type);
+            if (!assignToChosen(f[0], f[4], f[5], service).ok) skipped++;
+        } else if (status != ResourceStatus::Available && status != ResourceStatus::Occupied) {
+            updateStatus(f[0], status);
+        }
+        setTransactionsHandled(f[0], atoi(f[6].c_str()));
+    }
+    string message = "Loaded " + to_string(loaded) + " resources from " + path + ".";
+    if (skipped > 0) message += " " + to_string(skipped) + " row(s) skipped.";
+    return {true, message};
+}
+
+OpResult ResourceManager::saveToCSV(const string& path) const {
+    ofstream file(path.c_str());
+    if (!file) {
+        return {false, "Cannot write the resource file: " + path};
+    }
+    file << "ResourceID,ResourceType,Location,CurrentStatus,CurrentParcelID,CurrentRequestID,TransactionsHandled" << "\n";
+    for (int i = 0; i < resources.size(); i++) {
+        const Resource* r = resources.at(i);
+        file << csvField(r->resourceId) << ',' << csvField(toText(r->type)) << ',' << csvField(r->location) << ','
+             << toText(r->status) << ',' << csvField(r->currentParcelId) << ',' << csvField(r->currentRequestId) << ','
+             << r->transactionsHandled << "\n";
+    }
+    file.flush();
+    if (!file) {
+        return {false, "Writing the resource file failed: " + path};
+    }
+    return {true, "Saved " + to_string(resources.size()) + " resources to " + path + "."};
 }
 
 OpResult ResourceManager::loadSampleResources() {

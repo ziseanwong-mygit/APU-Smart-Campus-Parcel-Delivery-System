@@ -287,47 +287,65 @@ void afterParcelOwnerChanged() {
     syncParcelsIntoTask5BST();
 }
 
-void initTask3ResourcesFromCSV() {
-    ensureTask4MemoryLoaded();
-    if (!g_task3Manager.getQueue().isEmpty()) return;
-
-    task4_module::Resource* r = task4_module::resourceHead;
-    while (r != NULL && !g_task3Manager.getQueue().isFull()) {
-        task3::ResourceType rt = toTask3ResourceTypeEnum(r->resourceType);
-        g_task3Manager.registerResource(rt, r->location, r->resourceID);
-        r = r->next;
+// Task 2 knows which service a resource's request asked for; Task 3 uses it when it loads an Occupied row.
+task3::ServiceType serviceForResourceRow(const string& requestId, task3::ResourceType type) {
+    task2::ServiceRequestRecord* req = g_task2Manager.findRequestById(requestId);
+    if (req != NULL) return toTask3ServiceEnum(req->serviceType);
+    switch (type) {
+        case task3::ResourceType::DeliveryDesk:           return task3::ServiceType::ReturnToSender;
+        case task3::ResourceType::SpecialHandlingCounter: return task3::ServiceType::SpecialHandling;
+        case task3::ResourceType::DeliveryPersonnel:      return task3::ServiceType::CampusDelivery;
+        default:                                          return task3::ServiceType::RecipientCollection;
     }
+}
 
-    r = task4_module::resourceHead;
-    int idx = 0;
-    while (r != NULL && idx < g_task3Manager.getQueue().size()) {
-        // Restore Task 3 transaction count from Resources.csv
-        const task3::Resource* countRes = g_task3Manager.getQueue().at(idx);
-        if (countRes != NULL) {
-            g_task3Manager.setTransactionsHandled(countRes->resourceId, atoi(r->transactionsHandled.c_str()));
+// Task 4 keeps its own in-memory resource list (for its activity and undo screens). It is rebuilt from Task 3,
+// which owns the resources; Task 4's list is never written back.
+void refreshTask4Resources() {
+    ensureTask4MemoryLoaded();
+    while (task4_module::resourceHead != NULL) {
+        task4_module::Resource* next = task4_module::resourceHead->next;
+        delete task4_module::resourceHead;
+        task4_module::resourceHead = next;
+    }
+    const task3::ResourceCircularQueue& queue = g_task3Manager.getQueue();
+    for (int i = 0; i < queue.size(); ++i) {
+        const task3::Resource* r = queue.at(i);
+        task4_module::Resource* nr = new task4_module::Resource;
+        nr->resourceID         = r->resourceId;
+        nr->resourceType       = task3::toText(r->type);
+        nr->location           = r->location;
+        nr->currentStatus      = task3::toText(r->status);
+        nr->currentParcelID    = r->currentParcelId;
+        nr->currentRequestID   = r->currentRequestId;
+        nr->transactionsHandled = std::to_string(r->transactionsHandled);
+        nr->next               = NULL;
+        task4_module::appendResource(nr);
+    }
+}
+
+void saveTask3Resources() {
+    task3::OpResult saved = g_task3Manager.saveToCSV("Resources.csv");
+    if (!saved.ok) cout << "  [Task 3] " << saved.message << "\n";
+    refreshTask4Resources();
+}
+
+// Task 3 owns the resources and Resources.csv: it loads them itself.
+void initTask3ResourcesFromCSV() {
+    if (!g_task3Manager.getQueue().isEmpty()) return;
+    task3::OpResult loaded = g_task3Manager.loadFromCSV("Resources.csv", &serviceForResourceRow);
+    cout << "[Task 3] " << loaded.message << "\n";
+    // Task 2 shows the resource of each Processing request.
+    const task3::ResourceCircularQueue& queue = g_task3Manager.getQueue();
+    for (int i = 0; i < queue.size(); ++i) {
+        const task3::Resource* r = queue.at(i);
+        if (r->status == task3::ResourceStatus::Occupied && !r->currentRequestId.empty()) {
+            task2::ServiceRequestRecord* req = g_task2Manager.findRequestById(r->currentRequestId);
+            if (req != NULL) req->assignedResourceID = r->resourceId;
         }
-        if (r->currentStatus == "Occupied" && !r->currentParcelID.empty()) {
-            string canonPID = toCanonicalParcelID(r->currentParcelID);
-            task2::ServiceRequestRecord* req = g_task2Manager.findRequestById(r->currentRequestID);
-            string sType = req ? req->serviceType : "Recipient Collection";
-            const task3::Resource* qRes = g_task3Manager.getQueue().at(idx);
-            if (qRes != NULL) {
-                g_task3Manager.assignToChosen(
-                    qRes->resourceId, canonPID, r->currentRequestID, toTask3ServiceEnum(sType));
-            }
-            if (req != NULL) {
-                req->assignedResourceID = r->resourceID;
-            }
-        } else if (r->currentStatus == "Unavailable") {
-            const task3::Resource* qRes = g_task3Manager.getQueue().at(idx);
-            if (qRes != NULL) {
-                g_task3Manager.updateStatus(qRes->resourceId, task3::ResourceStatus::Unavailable);
-            }
-        }
-        r = r->next;
-        ++idx;
     }
     g_task2Manager.rebuildActiveStructures();
+    refreshTask4Resources();
 }
 
 } // namespace integration
@@ -343,42 +361,15 @@ string syncTask2AssignResource(const string& parcelID,
                                const string& serviceType,
                                string& outNote) {
     using namespace integration;
-    ensureTask4MemoryLoaded();
     string canonPID = toCanonicalParcelID(parcelID);
-    task3::ServiceType sEnum = toTask3ServiceEnum(serviceType);
 
-    task3::OpResult t3Res = g_task3Manager.assignAutomatic(canonPID, requestID, sEnum);
+    // Task 3 owns the resources: it picks one by its round-robin rule and keeps Resources.csv.
+    task3::OpResult t3Res = g_task3Manager.assignAutomatic(canonPID, requestID, toTask3ServiceEnum(serviceType));
     outNote = t3Res.message;
-
-    string expectedTypeStr = task3::toText(task3::requiredResourceFor(sEnum));
-    task4_module::Resource* chosenCSVRes = NULL;
-
     task3::Resource* holder = g_task3Manager.findByParcel(canonPID);
-    if (holder != NULL) {
-        chosenCSVRes = task4_module::findResource(holder->resourceId);
-    }
-    if (chosenCSVRes == NULL) {
-        task4_module::Resource* cur = task4_module::resourceHead;
-        while (cur != NULL) {
-            if (cur->resourceType == expectedTypeStr && cur->currentStatus == "Available") {
-                chosenCSVRes = cur;
-                break;
-            }
-            cur = cur->next;
-        }
-    }
-
-    if (chosenCSVRes != NULL) {
-        chosenCSVRes->currentStatus    = "Occupied";
-        chosenCSVRes->currentParcelID  = parcelID;
-        chosenCSVRes->currentRequestID = requestID;
-        task4_module::saveResources();
-        return chosenCSVRes->resourceID;
-    }
-    if (holder != NULL) {
-        return holder->resourceId;
-    }
-    return "";
+    if (holder == NULL) return "";
+    saveTask3Resources();
+    return holder->resourceId;
 }
 
 bool syncTask2ReleaseResource(const string& parcelID,
@@ -386,37 +377,18 @@ bool syncTask2ReleaseResource(const string& parcelID,
                               string& outReleasedResID,
                               string& outNote) {
     using namespace integration;
-    ensureTask4MemoryLoaded();
     string canonPID = toCanonicalParcelID(parcelID);
 
     task3::Resource* holder = g_task3Manager.findByParcel(canonPID);
     if (holder == NULL && !requestID.empty()) {
         holder = g_task3Manager.findByRequest(requestID);
     }
-    if (holder != NULL) {
-        task3::OpResult rel = g_task3Manager.releaseResource(holder->resourceId);
-        outNote = rel.message;
-    }
-
-    task4_module::Resource* cur = task4_module::resourceHead;
-    while (cur != NULL) {
-        if ((cur->currentParcelID == parcelID && !parcelID.empty()) ||
-            (cur->currentRequestID == requestID && !requestID.empty()) ||
-            (cur->resourceID == outReleasedResID && !outReleasedResID.empty())) {
-            outReleasedResID = cur->resourceID;
-            cur->currentStatus = "Available";
-            cur->currentParcelID = "";
-            cur->currentRequestID = "";
-            int done = atoi(cur->transactionsHandled.c_str());
-            ostringstream oss;
-            oss << (done + 1);
-            cur->transactionsHandled = oss.str();
-            task4_module::saveResources();
-            return true;
-        }
-        cur = cur->next;
-    }
-    return holder != NULL;
+    if (holder == NULL) return false;
+    outReleasedResID = holder->resourceId;
+    task3::OpResult rel = g_task3Manager.releaseResource(holder->resourceId);
+    outNote = rel.message;
+    saveTask3Resources();
+    return rel.ok;
 }
 
 void syncTask2UpdateParcel(const string& parcelID,
@@ -654,11 +626,11 @@ int main(int argc, char* argv[]) {
 
         if (choice == 0) {
             if (g_task4Loaded) {
-                task4_module::saveResources();
                 task4_module::saveActivities();
             }
             g_task2Manager.saveToCSV();
             task1::saveSharedParcels();
+            saveTask3Resources();
             std::cout << "\nAll CSV records saved. Thank you for using the Smart Campus Parcel System!\n";
             break;
         }
@@ -672,16 +644,20 @@ int main(int argc, char* argv[]) {
                 break;
             case 3:
                 task3::runTask3Module(g_task3Manager);
+                saveTask3Resources();
                 break;
             case 4:
                 g_task2Manager.saveToCSV();
                 task1::saveSharedParcels();   // Task 4 reads Parcels.csv from disk
+                saveTask3Resources();         // ... and Resources.csv
                 task4_module::freeAllRecords();
                 while (!task4_module::undoStack.isEmpty()) task4_module::undoStack.pop();
                 task4_module::activityHead = task4_module::activityTail = NULL;
                 g_task4Loaded = false;
                 task4_module::runTask4Standalone();
                 task1::loadSharedParcels();   // Task 4 may have edited Parcels.csv: Task 1 reads it back
+                g_task3Manager.clearAll();    // ... and Resources.csv: Task 3 reads it back
+                initTask3ResourcesFromCSV();
                 g_task2Manager.loadFromCSV("Parcels.csv", "ServiceRequests.csv");
                 ensureTask4MemoryLoaded();
                 afterParcelOwnerChanged();
