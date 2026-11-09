@@ -150,7 +150,7 @@ void runTask5Menu(ParcelBST& tree) {
         }
         case 2: {
             string id = readId("Parcel ID to search: ");
-            if (!isValidParcelID(id)) { cout << "[ERROR] Invalid Parcel ID (expected P + 4-6 digits, e.g. P1001)." << endl; break; }
+            if (!isValidParcelID(id)) { cout << "[ERROR] Invalid Parcel ID (expected P + 4 digits, e.g. P1001)." << endl; break; }
             const Parcel* found = tree.search(id);
             if (found) { cout << "[FOUND]" << endl; tree.displayParcel(*found); }
             else cout << "[NOT FOUND] Parcel " << id << " does not exist." << endl;

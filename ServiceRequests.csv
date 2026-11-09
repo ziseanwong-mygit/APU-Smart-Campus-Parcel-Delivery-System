@@ -1,20 +1,20 @@
 RequestID,ParcelID,RecipientID,RecipientName,ServiceType,RequestDateTime,RequestStatus,RequestDetails,CreatedByStaffID
-REQ2001,P1001,REC001,Alicia Tan,Recipient Collection,2026-11-06 09:30,Pending,Collect at Counter C01,STF001
-REQ2002,P1002,REC002,Daniel Lim,Special Handling,2026-11-06 09:45,Processing,Fragile parcel inspection,STF004
-REQ2003,P1003,REC003,Mei Wong,Campus Delivery,2026-11-06 10:15,Completed,Deliver to Administration Office,STF002
-REQ2004,P1004,REC004,Jason Lee,Re-delivery,2026-11-06 10:45,Cancelled,Recipient requested cancellation,STF005
-REQ2005,P1005,REC005,Nur Izzah,Campus Delivery,2026-11-06 11:10,Processing,Deliver to library,STF006
-REQ2006,P1006,REC006,Ryan Chong,Special Handling,2026-11-06 11:30,Pending,Awaiting handling instructions,STF008
-REQ2007,P1007,REC007,Sofia Ng,Recipient Collection,2026-11-06 12:10,Completed,Collected at Counter C02,STF009
-REQ2008,P1008,REC008,Adam Kumar,Return to Sender,2026-11-06 13:30,Processing,Investigation and return review,STF003
-REQ2009,P1009,REC009,Chloe Goh,Return to Sender,2026-11-06 14:10,Returned,Return completed,STF001
-REQ2010,P1010,REC010,Ethan Tan,Recipient Collection,2026-11-06 14:40,Cancelled,Request cancelled with parcel,STF005
-REQ2011,P1011,REC011,Lim Shu Ye,Special Handling,2026-11-06 14:50,Pending,Urgent lab sensor calibration check,STF004
-REQ2012,P1012,REC012,Ong Jyong Vey,Re-delivery,2026-11-06 15:05,Pending,Second delivery attempt to Block A,STF002
-REQ2013,P1013,REC013,Ong Zinn Hong,Re-delivery,2026-11-06 15:05,Pending,Second delivery attempt to Block C,STF006
-REQ2014,P1014,REC016,Dr. Hafizullah,Campus Delivery,2026-11-06 15:15,Pending,Urgent delivery to Exam Unit,STF002
-REQ2015,P1015,REC014,Ooi Ker Min,Campus Delivery,2026-11-06 15:25,Pending,Deliver to Residence Block B,STF010
-REQ2016,P1016,REC015,Wong Zi Sean,Recipient Collection,2026-11-06 15:35,Pending,Standard pickup at Counter C01,STF001
-REQ2017,P1017,REC017,Aisha Rahman,Recipient Collection,2026-11-06 15:35,Pending,Standard pickup at Counter C02,STF009
-REQ2018,P1018,REC018,Kelvin Phua,Return to Sender,2026-11-06 15:50,Pending,Unclaimed parcel return to courier,STF003
-REQ2019,P1019,REC019,Prof. Rajesh,Recipient Collection,2026-11-06 16:05,Processing,Ready at Counter C03 for collection,STF009
+REQ2001,P1001,REC001,Alicia Tan,Recipient Collection,2026-11-06 09:30,Pending,Collect at Counter C01,ST01
+REQ2002,P1002,REC002,Daniel Lim,Special Handling,2026-11-06 09:45,Processing,Fragile parcel inspection,ST04
+REQ2003,P1003,REC003,Mei Wong,Campus Delivery,2026-11-06 10:15,Completed,Deliver to Administration Office,ST02
+REQ2004,P1004,REC004,Jason Lee,Re-delivery,2026-11-06 10:45,Cancelled,Recipient requested cancellation,ST05
+REQ2005,P1005,REC005,Nur Izzah,Campus Delivery,2026-11-06 11:10,Processing,Deliver to library,ST06
+REQ2006,P1006,REC006,Ryan Chong,Special Handling,2026-11-06 11:30,Pending,Awaiting handling instructions,ST08
+REQ2007,P1007,REC007,Sofia Ng,Recipient Collection,2026-11-06 12:10,Completed,Collected at Counter C02,ST09
+REQ2008,P1008,REC008,Adam Kumar,Return to Sender,2026-11-06 13:30,Processing,Investigation and return review,ST03
+REQ2009,P1009,REC009,Chloe Goh,Return to Sender,2026-11-06 14:10,Returned,Return completed,ST01
+REQ2010,P1010,REC010,Ethan Tan,Recipient Collection,2026-11-06 14:40,Cancelled,Request cancelled with parcel,ST05
+REQ2011,P1011,REC011,Lim Shu Ye,Special Handling,2026-11-06 14:50,Pending,Urgent lab sensor calibration check,ST04
+REQ2012,P1012,REC012,Ong Jyong Vey,Re-delivery,2026-11-06 15:05,Pending,Second delivery attempt to Block A,ST02
+REQ2013,P1013,REC013,Ong Zinn Hong,Re-delivery,2026-11-06 15:05,Pending,Second delivery attempt to Block C,ST06
+REQ2014,P1014,REC016,Dr. Hafizullah,Campus Delivery,2026-11-06 15:15,Pending,Urgent delivery to Exam Unit,ST02
+REQ2015,P1015,REC014,Ooi Ker Min,Campus Delivery,2026-11-06 15:25,Pending,Deliver to Residence Block B,ST10
+REQ2016,P1016,REC015,Wong Zi Sean,Recipient Collection,2026-11-06 15:35,Pending,Standard pickup at Counter C01,ST01
+REQ2017,P1017,REC017,Aisha Rahman,Recipient Collection,2026-11-06 15:35,Pending,Standard pickup at Counter C02,ST09
+REQ2018,P1018,REC018,Kelvin Phua,Return to Sender,2026-11-06 15:50,Pending,Unclaimed parcel return to courier,ST03
+REQ2019,P1019,REC019,Prof. Rajesh,Recipient Collection,2026-11-06 16:05,Processing,Ready at Counter C03 for collection,ST09

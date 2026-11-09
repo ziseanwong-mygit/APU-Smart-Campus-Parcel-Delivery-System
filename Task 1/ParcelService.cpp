@@ -77,7 +77,11 @@ OpResult ParcelService::registerParcel(const NewParcelInput& in, const Parcel*& 
     if (!valid.ok) {
         return valid;
     }
-    const string id = isBlank(in.parcelId) ? generateParcelId() : normalizeParcelId(in.parcelId);   // 2
+    const bool autoId = isBlank(in.parcelId);
+    const string id = autoId ? generateParcelId() : normalizeParcelId(in.parcelId);   // 2
+    if (autoId && m_nextIdNumber > LAST_PARCEL_NUMBER) {
+        return OpResult::fail("Parcel ID range exhausted: P9999 is the last four-digit Parcel ID");
+    }
     const string recipientId = normalizeRecipientId(in.recipientId);
     const string name = normalizeName(in.recipientName);
     if (m_registry.find(id) != nullptr) {                                        // 3

@@ -18,7 +18,7 @@ string normalizeRecipientId(const string& s);   // trim + upper-case
 string normalizeName(const string& s);          // trim + collapse inner spaces
 
 // ID generation helpers for team-style Parcel IDs (Phase 5 uses them to pick the next free ID).
-// formatParcelId: P + the number with at least 4 digits (7 -> P0007, 1061 -> P1061, 123456 -> P123456).
+// formatParcelId: P + the number exactly 4 digits (7 -> P0007, 1061 -> P1061).
 // extractParcelNumber: the number of a team-style ID (P1001 -> 1001). Returns false for anything
 // that is not a Parcel ID.
 string formatParcelId(long number);

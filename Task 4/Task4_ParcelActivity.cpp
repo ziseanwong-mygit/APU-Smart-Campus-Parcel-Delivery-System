@@ -272,6 +272,14 @@ bool validParcelStatus(const string& s) {
            s == "Cancelled" || s == "On Hold";
 }
 
+// Staff/User ID: ST01 to ST30 (team format, shared with Task 2 and the CSV files).
+bool validStaffID(const string& s) {
+    if (s.size() != 4 || s[0] != 'S' || s[1] != 'T') return false;
+    if (s[2] < '0' || s[2] > '9' || s[3] < '0' || s[3] > '9') return false;
+    int number = (s[2] - '0') * 10 + (s[3] - '0');
+    return number >= 1 && number <= 30;
+}
+
 bool validRequestStatus(const string& s) {
     return s == "Pending" || s == "Processing" || s == "Completed" ||
            s == "Cancelled" || s == "Returned";
@@ -731,9 +739,12 @@ void recordActivity() {
     } while (type.empty());
 
     do {
-        cout << "Staff/User ID (Format: SXXX, e.g. S001): "; getline(cin, staffID);
-        if (staffID.empty()) cout << "Staff/User ID cannot be empty. Please re-enter.\n";
-    } while (staffID.empty());
+        cout << "Staff/User ID (ST01-ST30): "; getline(cin, staffID);
+        staffID = trim(staffID);
+        for (size_t i = 0; i < staffID.size(); ++i)
+            if (staffID[i] >= 'a' && staffID[i] <= 'z') staffID[i] = staffID[i] - 'a' + 'A';
+        if (!validStaffID(staffID)) cout << "Invalid Staff/User ID. Enter ST01 to ST30 (e.g. ST04).\n";
+    } while (!validStaffID(staffID));
 
     do {
         cout << "New parcel status: "; getline(cin, newParcelStatus);

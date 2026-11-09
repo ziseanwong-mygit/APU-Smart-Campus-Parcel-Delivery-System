@@ -16,11 +16,11 @@ namespace task1 {
 
 // ---- ID formats -------------------------------------------------------------
 // One team-wide format, shared by every module:
-//   Parcel P1001 (P + 4-6 digits), Recipient REC001 (REC + 3-6 digits)
+//   Parcel P1001 (P + 4 digits), Recipient REC001 (REC + 3-6 digits)
 constexpr char PARCEL_ID_PREFIX = 'P';
 constexpr const char* RECIPIENT_ID_TEAM_PREFIX = "REC";
 constexpr int TEAM_PARCEL_MIN_DIGITS = 4;
-constexpr int TEAM_PARCEL_MAX_DIGITS = 6;
+constexpr int TEAM_PARCEL_MAX_DIGITS = 4;   // exactly 4 digits: P1001 to P9999
 constexpr int TEAM_RECIPIENT_MIN_DIGITS = 3;
 constexpr int TEAM_RECIPIENT_MAX_DIGITS = 6;
 constexpr int MIN_PARCEL_ID_DIGITS_GENERATED = 4;            // formatParcelId pads to P0007, never P7
@@ -45,7 +45,8 @@ constexpr int PAGE_SIZE = 15;                   // rows per page in long listing
 constexpr const char* DATA_FILE_PATH = "data/task1_parcels.csv";
 
 // ---- Generated Parcel IDs --------------------------------------------------------
-constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;   // the first auto-generated ID is P1001
+constexpr long FIRST_GENERATED_PARCEL_NUMBER = 1001;
+constexpr long LAST_PARCEL_NUMBER = 9999;              // P9999 is the last four-digit Parcel ID   // the first auto-generated ID is P1001
 
 // ---- Known delivery companies (shown as a menu; "Other (type name)" is added by the menu) ---
 // The 10 companies of the team reference workbook. Other names such as SPX are typed under "Other".

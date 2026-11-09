@@ -161,7 +161,7 @@ bool ParcelBST::remove(const string& parcelID, string& message) {
         return false;
     }
     if (!isValidParcelID(parcelID)) {
-        message = "Invalid Parcel ID (expected P + 4-6 digits, e.g. P1001).";
+        message = "Invalid Parcel ID (expected P + 4 digits, e.g. P1001).";
         return false;
     }
     bool removed = false;
@@ -185,7 +185,7 @@ bool ParcelBST::update(const string& oldID, const Parcel& updated, string& messa
         return false;
     }
     if (!isValidParcelID(oldID)) {
-        message = "Invalid Parcel ID (expected P + 4-6 digits, e.g. P1001).";
+        message = "Invalid Parcel ID (expected P + 4 digits, e.g. P1001).";
         return false;
     }
     Node* target = findNode(oldID);
@@ -224,7 +224,7 @@ bool ParcelBST::updateStatus(const string& parcelID, const string& newStatus, st
         return false;
     }
     if (!isValidParcelID(parcelID)) {
-        message = "Invalid Parcel ID (expected P + 4-6 digits, e.g. P1001).";
+        message = "Invalid Parcel ID (expected P + 4 digits, e.g. P1001).";
         return false;
     }
     Node* target = findNode(parcelID);

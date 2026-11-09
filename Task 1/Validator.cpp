@@ -26,7 +26,7 @@ bool isAlphaChar(char c) {
 }
 
 // Tiny hand-written pattern matcher (no regex): true when 'id' is the prefix, then minDigits..maxDigits
-// digits, then exactly 'letters' upper-case letters. Example: ("P", 4, 6, 0) matches P1001;
+// digits, then exactly 'letters' upper-case letters. Example: ("P", 4, 4, 0) matches P1001;
 // ("P", 6, 6, 2) would match P000000AA. The digits are counted as one run, so P1001A fails.
 bool matchesIdShape(const string& id, const string& prefix, int minDigits, int maxDigits, int letters) {
     if (id.compare(0, prefix.size(), prefix) != 0) {
@@ -98,7 +98,7 @@ bool extractParcelNumber(const string& id, long& n) {
     if (!isTeamParcelId(upper)) {
         return false;   // not a team-style Parcel ID
     }
-    n = stol(upper.substr(1));   // at most 6 digits, so stol cannot overflow or throw
+    n = stol(upper.substr(1));   // at most 4 digits, so stol cannot overflow or throw
     return true;
 }
 
@@ -122,7 +122,7 @@ OpResult validateParcelId(const string& value) {
     const string id = normalizeParcelId(value);
     if (!isTeamParcelId(id)) {
         return OpResult::fail("Invalid Parcel ID '" + truncate(id, MAX_ECHO_LEN) +
-                              "': use P + 4-6 digits (e.g. P1001)");
+                              "': use P + 4 digits (e.g. P1001)");
     }
     return OpResult::success();
 }

@@ -8,7 +8,7 @@ using namespace std;
 
 // ---------------------------------------------------------------------------
 // Shared parcel record and field validators (agreed team formats).
-//   Parcel ID  : P1001 (P + 4-6 digits)   Recipient ID : REC001 (REC + 3-6 digits)
+//   Parcel ID  : P1001 (P + 4 digits)   Recipient ID : REC001 (REC + 3-6 digits)
 //   Date/Time  : YYYY-MM-DD hh:mm (team format, local time, e.g. 2026-11-06 09:00)
 // Parcel Category is the same field as Parcel Type.
 //
@@ -63,9 +63,9 @@ inline bool inList(const string& value, const char* const list[], int n) {
 }
 
 // ---- field validators ----
-// Team style: P + 4 to 6 digits, e.g. P1001.
+// Team style: P + 4 digits, e.g. P1001.
 inline bool isValidParcelID(const string& id) {
-    if (id.size() < 5 || id.size() > 7 || id[0] != 'P') return false;
+    if (id.size() != 5 || id[0] != 'P') return false;
     for (size_t i = 1; i < id.size(); i++) if (!isDigitChar(id[i])) return false;
     return true;
 }
@@ -163,7 +163,7 @@ inline string validateParcel(const Parcel& p) {
         p.arrivalDateTime.empty() || p.status.empty() || p.serviceType.empty())
         return "Incomplete parcel information: no field may be empty.";
     if (!isValidParcelID(p.parcelID))
-        return "Invalid Parcel ID (expected P + 4-6 digits, e.g. P1001).";
+        return "Invalid Parcel ID (expected P + 4 digits, e.g. P1001).";
     if (!isValidRecipientID(p.recipientID))
         return "Invalid Recipient ID (expected REC + 3-6 digits, e.g. REC001).";
     if (!isValidName(p.recipientName))

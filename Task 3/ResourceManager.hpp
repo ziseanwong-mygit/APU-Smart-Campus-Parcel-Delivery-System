@@ -72,7 +72,7 @@ private:
 // Small helpers (also used by the menu).
 string toUpperText(const string& text);
 string trimText(const string& text);
-// Parcel ID format agreed by the team: 'P' + 4 to 6 digits, e.g. P1001.
+// Parcel ID format agreed by the team: 'P' + 4 digits, e.g. P1001.
 bool isValidParcelId(const string& parcelId);
 
 }  // namespace task3

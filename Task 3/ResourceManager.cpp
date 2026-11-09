@@ -28,8 +28,8 @@ string trimText(const string& text) {
 }
 
 bool isValidParcelId(const string& parcelId) {
-    // Team format: 'P' + 4 to 6 digits, e.g. P1001.
-    if (parcelId.size() < 5 || parcelId.size() > 7 || parcelId[0] != 'P') {
+    // Team format: 'P' + 4 digits, e.g. P1001.
+    if (parcelId.size() != 5 || parcelId[0] != 'P') {
         return false;
     }
     for (size_t i = 1; i < parcelId.size(); i++) {
@@ -144,7 +144,7 @@ OpResult ResourceManager::validateJob(const string& parcelId, const string& requ
         return {false, "Parcel ID is required."};
     }
     if (!isValidParcelId(parcelId)) {
-        return {false, "Invalid Parcel ID '" + parcelId + "'. Format: P + 4-6 digits, e.g. P1001."};
+        return {false, "Invalid Parcel ID '" + parcelId + "'. Format: P + 4 digits, e.g. P1001."};
     }
     // INTEGRATION: Task 1 can be called here to confirm the parcel is registered.
 
