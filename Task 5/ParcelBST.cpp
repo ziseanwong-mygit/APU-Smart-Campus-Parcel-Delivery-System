@@ -1,7 +1,6 @@
 #include "ParcelBST.hpp"
 #include <iostream>
 #include <iomanip>
-#include <fstream>
 using namespace std;
 
 // ---------------------------------------------------------------------------
@@ -62,7 +61,7 @@ ParcelBST::Node* ParcelBST::rebalance(Node* n) {
 // ---------------------------------------------------------------------------
 // Construction / destruction
 // ---------------------------------------------------------------------------
-ParcelBST::ParcelBST(bool) : root(0), count(0) {}
+ParcelBST::ParcelBST() : root(0), count(0) {}
 
 ParcelBST::~ParcelBST() { destroy(root); }
 
@@ -222,33 +221,6 @@ bool ParcelBST::update(const string& oldID, const Parcel& updated, string& messa
 }
 
 // ---------------------------------------------------------------------------
-// Status-only update: the key is untouched, so the tree shape never changes.
-// ---------------------------------------------------------------------------
-bool ParcelBST::updateStatus(const string& parcelID, const string& newStatus, string& message) {
-    if (isEmpty()) {
-        message = "Cannot update status: the parcel structure is empty.";
-        return false;
-    }
-    if (!isValidParcelID(parcelID)) {
-        message = "Invalid Parcel ID (expected P + 4 digits, e.g. P1001).";
-        return false;
-    }
-    Node* target = findNode(parcelID);
-    if (!target) {
-        message = "Cannot update status: Parcel " + parcelID + " does not exist.";
-        return false;
-    }
-    if (!isValidStatus(newStatus)) {
-        message = "Invalid Parcel Status.";
-        return false;
-    }
-    string previous = target->data.status;
-    target->data.status = newStatus;
-    message = "Parcel " + parcelID + " status changed from " + previous + " to " + newStatus + ".";
-    return true;
-}
-
-// ---------------------------------------------------------------------------
 // Display helpers
 // ---------------------------------------------------------------------------
 // Column widths of the parcel table. Company is wide enough for the known company names
@@ -296,22 +268,6 @@ void ParcelBST::inorder(Node* n, const string& typeFilter, int& shown) const {
     inorder(n->right, typeFilter, shown);
 }
 
-void ParcelBST::preorder(Node* n, int& shown) const {
-    if (!n) return;
-    printRow(n->data);
-    shown++;
-    preorder(n->left, shown);
-    preorder(n->right, shown);
-}
-
-void ParcelBST::postorder(Node* n, int& shown) const {
-    if (!n) return;
-    postorder(n->left, shown);
-    postorder(n->right, shown);
-    printRow(n->data);
-    shown++;
-}
-
 void ParcelBST::displayInorder(const string& typeFilter) const {
     if (isEmpty()) { cout << "No parcel records stored (structure is empty)." << endl; return; }
     cout << "Inorder (left, node, right): the keys come out in ascending Parcel ID order, so this gives the sorted listing." << endl;
@@ -320,59 +276,6 @@ void ParcelBST::displayInorder(const string& typeFilter) const {
     inorder(root, typeFilter, shown);
     if (shown == 0) cout << "No parcels found in category: " << typeFilter << endl;
     else cout << shown << " record(s) shown." << endl;
-}
-
-void ParcelBST::displayPreorder() const {
-    if (isEmpty()) { cout << "No parcel records stored (structure is empty)." << endl; return; }
-    cout << "Preorder (node, left, right): every parent is listed before its children, so the tree can be saved and rebuilt." << endl;
-    printHeader();
-    int shown = 0;
-    preorder(root, shown);
-    cout << shown << " record(s) shown." << endl;
-}
-
-void ParcelBST::displayPostorder() const {
-    if (isEmpty()) { cout << "No parcel records stored (structure is empty)." << endl; return; }
-    cout << "Postorder (left, right, node): children are visited before their parent, the order used to free or delete a tree." << endl;
-    printHeader();
-    int shown = 0;
-    postorder(root, shown);
-    cout << shown << " record(s) shown." << endl;
-}
-
-// Level-order uses a small linked queue: visit a node, enqueue its children.
-void ParcelBST::displayLevelOrder() const {
-    if (isEmpty()) { cout << "No parcel records stored (structure is empty)." << endl; return; }
-    cout << "Level-order (one level at a time, using a queue): shows the tree's shape and how balanced it is." << endl;
-
-    QueueItem* front = new QueueItem{root, 0};
-    QueueItem* back = front;
-    int level = 1, inLevel = 1, nextLevel = 0;
-    cout << "Level 1: ";
-
-    while (front) {
-        Node* cur = front->node;
-        QueueItem* used = front;
-        front = front->next;
-        if (!front) back = 0;
-        delete used;
-
-        cout << cur->data.parcelID << "  ";
-        Node* kids[2] = {cur->left, cur->right};
-        for (int i = 0; i < 2; i++) {
-            if (!kids[i]) continue;
-            QueueItem* item = new QueueItem{kids[i], 0};
-            if (back) back->next = item; else front = item;
-            back = item;
-            nextLevel++;
-        }
-        if (--inLevel == 0 && front) {
-            cout << endl << "Level " << ++level << ": ";
-            inLevel = nextLevel;
-            nextLevel = 0;
-        }
-    }
-    cout << endl;
 }
 
 // Reverse inorder with indentation: tree drawn on its side, root at left.
@@ -397,15 +300,6 @@ void ParcelBST::countByType(Node* n, int counts[]) const {
     for (int i = 0; i < PARCEL_TYPE_COUNT; i++)
         if (n->data.parcelType == PARCEL_TYPES[i]) counts[i]++;
     countByType(n->right, counts);
-}
-
-void ParcelBST::displayCategorySummary() const {
-    if (isEmpty()) { cout << "No parcel records stored (structure is empty)." << endl; return; }
-    int counts[PARCEL_TYPE_COUNT] = {0};
-    countByType(root, counts);
-    cout << "Parcels per category:" << endl;
-    for (int i = 0; i < PARCEL_TYPE_COUNT; i++)
-        cout << "  " << left << setw(25) << PARCEL_TYPES[i] << counts[i] << endl;
 }
 
 // ---------------------------------------------------------------------------
@@ -442,89 +336,3 @@ int ParcelBST::searchByCategory(const string& category, string& message) const {
     return found;
 }
 
-// ---------------------------------------------------------------------------
-// File persistence
-// Line format: parcelID,recipientID,name,company,type,service,arrival,status
-// (no validated field can contain a comma, so no quoting is needed)
-// ---------------------------------------------------------------------------
-void ParcelBST::writePreorder(Node* n, ostream& out) const {
-    if (!n) return;
-    const Parcel& p = n->data;
-    out << p.parcelID << ',' << p.recipientID << ',' << p.recipientName << ','
-        << p.deliveryCompany << ',' << p.parcelType << ',' << p.serviceType << ','
-        << p.arrivalDateTime << ',' << p.status << '\n';
-    writePreorder(n->left, out);
-    writePreorder(n->right, out);
-}
-
-bool ParcelBST::saveToFile(const string& path, string& message) const {
-    if (isEmpty()) {
-        message = "Nothing to save: the parcel structure is empty.";
-        return false;
-    }
-    ofstream out(path.c_str());
-    if (!out) {
-        message = "Cannot open '" + path + "' for writing.";
-        return false;
-    }
-    writePreorder(root, out);
-    out.flush();
-    if (!out) {
-        message = "Error while writing '" + path + "'.";
-        return false;
-    }
-    message = to_string(count) + " record(s) saved to '" + path + "'.";
-    return true;
-}
-
-bool ParcelBST::loadFromFile(const string& path, string& message) {
-    ifstream in(path.c_str());
-    if (!in) {
-        message = "Cannot open '" + path + "' for reading (file not found?).";
-        return false;
-    }
-
-    int loaded = 0, skipped = 0, lineNo = 0;
-    string line;
-    while (getline(in, line)) {
-        lineNo++;
-        if (!line.empty() && line[line.size() - 1] == '\r') line.erase(line.size() - 1);
-        if (line.empty()) continue;
-
-        // split into exactly 8 comma-separated fields
-        string field[8];
-        int fieldCount = 0;
-        size_t start = 0;
-        bool reachedEnd = false;      // true once the last field (no comma after it) was read
-        while (fieldCount < 8) {
-            size_t comma = line.find(',', start);
-            if (comma == string::npos) {
-                field[fieldCount++] = line.substr(start);
-                reachedEnd = true;
-                break;
-            }
-            field[fieldCount++] = line.substr(start, comma - start);
-            start = comma + 1;
-        }
-        string reason;
-        // Fewer than 8 fields, or text left after the 8th comma-separated field (9+ fields).
-        if (fieldCount != 8 || !reachedEnd) {
-            reason = "expected 8 fields";
-        } else {
-            Parcel p = {field[0], field[1], field[2], field[3],
-                        field[4], field[5], field[6], field[7]};
-            if (!insert(p, reason)) { /* reason holds the failure */ }
-            else { loaded++; continue; }
-        }
-        skipped++;
-        cout << "  Line " << lineNo << " skipped: " << reason << endl;
-    }
-
-    if (loaded == 0 && skipped == 0) {
-        message = "File '" + path + "' contains no records.";
-        return false;
-    }
-    message = to_string(loaded) + " record(s) loaded from '" + path + "', "
-            + to_string(skipped) + " skipped.";
-    return loaded > 0;
-}

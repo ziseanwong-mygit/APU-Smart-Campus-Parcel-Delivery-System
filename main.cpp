@@ -49,7 +49,6 @@ namespace task4_module {
 #undef main
 } // namespace task4_module
 
-// 5. INCLUDE TASK 5 (Ong Jyong Vey - Unmodified files in "Task 5/" or "task5/")
 #include "Task 5/ParcelBST.cpp"
 #define readLine task5_readLine
 #define printMenu task5_printMenu
@@ -70,7 +69,7 @@ using std::endl;
 
 static task2::ServiceRequestManager g_task2Manager;
 static task3::ResourceManager       g_task3Manager;
-static ParcelBST                    g_task5Tree(true); // AVL balanced mode by default
+static ParcelBST                    g_task5Tree;
 static bool                         g_task4Loaded = false;
 
 // One team-wide ID format (P1001 / REC001), so IDs are only trimmed and upper-cased here.
@@ -782,7 +781,7 @@ void displaySystemWideDashboard() {
          << " audit records in ParcelActivities.csv | Top Undo Stack: "
          << (task4_module::undoStack.peek() ? task4_module::undoStack.peek()->activityID : "Empty") << "\n";
     cout << "  [Task 5] Parcel Category BST / AVL    : " << g_task5Tree.size()
-         << " parcels indexed in " << (g_task5Tree.isBalancedMode() ? "Self-Balancing AVL Tree" : "Plain BST")
+         << " parcels indexed in Self-Balancing AVL Tree"
          << " (Tree Height: " << g_task5Tree.height() << ")\n";
     cout << "====================================================================================================\n";
 }

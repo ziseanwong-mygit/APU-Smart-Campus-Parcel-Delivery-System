@@ -16,7 +16,7 @@ using namespace std;
 // and Task 5 must accept everything Task 1 accepts (and nothing Task 1 would reject):
 //   Recipient Name   : 2-50 chars, letters, space and  ' - . / @
 //   Delivery Company : 2-30 chars, letters, digits, space and  & - .
-//   Arrival Date/Time: real UTC time, years 2000-2100, not in the future
+//   Arrival Date/Time: real local time, years 2000-2100 (the menu also rejects a future time that is typed in)
 // ---------------------------------------------------------------------------
 
 const string NO_SERVICE = "None";   // Service Type before a request exists
@@ -150,7 +150,7 @@ inline string currentLocalDateTime() {
     return buffer;
 }
 
-// True when dt is a valid timestamp later than the current local time. Valid timestamps all have the
+// True when dt is a valid timestamp later than the current local time (used for typed input only). Valid timestamps all have the
 // same fixed width with the biggest unit first, so comparing the text compares the points in time.
 inline bool isFutureDateTime(const string& dt) {
     return isValidDateTime(dt) && dt > currentLocalDateTime();
@@ -176,8 +176,6 @@ inline string validateParcel(const Parcel& p) {
         return "Invalid Service Type.";
     if (!isValidDateTime(p.arrivalDateTime))
         return "Invalid Arrival Date/Time (expected a real time like 2026-11-06 09:00, years 2000-2100).";
-    if (isFutureDateTime(p.arrivalDateTime))
-        return "Invalid Arrival Date/Time: it cannot be in the future.";
     if (!isValidStatus(p.status))
         return "Invalid Parcel Status.";
     return "";
