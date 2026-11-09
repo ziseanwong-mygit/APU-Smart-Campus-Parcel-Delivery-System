@@ -923,7 +923,8 @@ namespace task4_module {
 
 bool ownerApplyChanges(const string& parcelID, const string& newParcelStatus,
                        const string& requestID, const string& newRequestStatus,
-                       const string& resourceID, const string& newResourceStatus, string& message) {
+                       const string& resourceID, const string& newResourceStatus,
+                       const string& resolutionReason, string& message) {
     using namespace integration;
     string canonPID = toCanonicalParcelID(parcelID);
     task1::ParcelService& owner = task1::sharedParcelService();
@@ -942,8 +943,23 @@ bool ownerApplyChanges(const string& parcelID, const string& newParcelStatus,
 
     bool changeRequest = !requestID.empty() && !newRequestStatus.empty();
     if (changeRequest) {
-        string why = g_task2Manager.checkRequestStatusChange(requestID, newRequestStatus);
-        if (!why.empty()) { message = "[Task 2] " + why; return false; }
+        string why = g_task2Manager.checkRequestStatusChange(
+            requestID, newRequestStatus
+        );
+
+        if (!why.empty()) {
+            message = "[Task 2] " + why;
+            return false;
+        }
+
+        // Validate resolution reason before changing any other module.
+        if ((newRequestStatus == "Cancelled" ||
+            newRequestStatus == "Returned") &&
+            task2::trimStr(resolutionReason).empty()) {
+
+            message = "[Task 2] A resolution reason is required.";
+            return false;
+        }
     }
 
     if (!resourceID.empty() && !newResourceStatus.empty()) {
@@ -968,7 +984,11 @@ bool ownerApplyChanges(const string& parcelID, const string& newParcelStatus,
     }
 
     if (changeRequest) {
-        task2::Task2Result done = g_task2Manager.applyRequestStatusChange(requestID, newRequestStatus);
+        task2::Task2Result done = g_task2Manager.applyRequestStatusChange(
+                requestID,
+                newRequestStatus,
+                resolutionReason
+            );
         if (!done.ok) { message = "[Task 2] " + done.message; return false; }
     }
     task1::OpResult changed = owner.changeStatus(canonPID, target, "");

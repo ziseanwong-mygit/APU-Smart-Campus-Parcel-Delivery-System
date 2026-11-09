@@ -462,16 +462,49 @@ public:
         return "";
     }
     // Changes only the request itself (its parcel and resource are the other owners' business). Does not save.
-    Task2Result applyRequestStatusChange(const string& requestID, const string& newStatus) {
+    Task2Result applyRequestStatusChange(
+        const string& requestID,
+        const string& newStatus,
+        const string& resolutionReason = ""
+    ) {
         string why = checkRequestStatusChange(requestID, newStatus);
-        if (!why.empty()) return {false, why};
+        if (!why.empty()) {
+            return {false, why};
+        }
+
         ServiceRequestRecord* r = findRequestById(requestID);
-        if (r->requestStatus == newStatus) return {true, "Request " + r->requestID + " is already " + newStatus + "."};
+        if (r->requestStatus == newStatus) {
+            return {true, "Request " + r->requestID +
+                        " is already " + newStatus + "."};
+        }
+
+        // A reason is compulsory for cancellation and return.
+        if ((newStatus == "Cancelled" || newStatus == "Returned") &&
+            trimStr(resolutionReason).empty()) {
+            return {false, "A resolution reason is required."};
+        }
+
         string previous = r->requestStatus;
         r->requestStatus = newStatus;
-        if (newStatus == "Completed" || newStatus == "Returned" || newStatus == "Cancelled") r->assignedResourceID = "";
+        if (newStatus == "Completed" ||
+            newStatus == "Returned" ||
+            newStatus == "Cancelled") {
+            r->assignedResourceID = "";
+        }
+
+        if (newStatus == "Cancelled" || newStatus == "Returned") {
+            r->resolutionReason = trimStr(resolutionReason);
+        }
+        else {
+            r->resolutionReason = "";
+        }
+
         rebuildActiveStructures();
-        return {true, "Request " + r->requestID + ": " + previous + " -> " + newStatus + "."};
+        return {
+            true,
+            "Request " + r->requestID + ": " +
+            previous + " -> " + newStatus + "."
+        };
     }
 
     // Undo support (Task 4): puts the request back in an earlier status. The request must have `expectedNow`.

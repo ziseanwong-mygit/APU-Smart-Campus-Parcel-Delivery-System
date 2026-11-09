@@ -19,7 +19,8 @@ bool externalOwners = false;
 // then nothing has been changed.
 bool ownerApplyChanges(const string& parcelID, const string& newParcelStatus,
                        const string& requestID, const string& newRequestStatus,
-                       const string& resourceID, const string& newResourceStatus, string& message);
+                       const string& resourceID, const string& newResourceStatus,
+                       const string& resolutionReason, string& message);
 // Implemented in main.cpp. Puts the three records back to their previous statuses through the owners.
 // An empty ID or status means "not part of this activity". Returns false with the reason when an owner
 // cannot restore its record safely; then nothing has been changed.
@@ -853,7 +854,8 @@ void recordActivity() {
     {
         string refused;
         if (!ownerApplyChanges(parcelID, newParcelStatus, requestID, req ? newRequestStatus : "",
-                               resourceID, res ? newResourceStatus : "", refused)) {
+                       resourceID, res ? newResourceStatus : "",
+                       description, refused)) {
             cout << "Change refused: " << refused << "\n";
             cout << "Nothing was changed and no activity was recorded.\n";
             return;
