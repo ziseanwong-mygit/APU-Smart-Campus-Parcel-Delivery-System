@@ -1,11 +1,11 @@
-AssignmentID,ResourceID,ParcelID,RequestID,AssignedDateTime,AssignmentStatus,AssignedByStaffID,Notes
+﻿AssignmentID,ResourceID,ParcelID,RequestID,AssignedDateTime,AssignmentStatus,AssignedByStaffID,Notes
 ASN3001,CC02,P1002,REQ2002,2026-11-06 10:00,Released,ST04,Initial counter check completed; moved to SH01
 ASN3002,SH01,P1002,REQ2002,2026-11-06 10:05,Active,ST04,Fragile parcel inspection station
 ASN3003,DD01,P1003,REQ2003,2026-11-06 10:20,Released,ST02,Delivery completed; resource released
 ASN3004,DP01,P1005,REQ2005,2026-11-06 11:15,Active,ST06,Campus delivery in progress
 ASN3005,SH02,P1006,REQ2006,2026-11-06 11:35,Released,ST08,Placed on hold; counter released
 ASN3006,CC03,P1007,REQ2007,2026-11-06 12:15,Released,ST09,Collection completed
-ASN3007,DD01,P1008,REQ2008,2026-11-06 13:40,Active,ST03,Assigned to Main Delivery Desk for return review
+ASN3007,DD01,P1008,REQ2008,2026-11-06 13:40,Released,ST03,Released after parcel P1008 was reported missing; request REQ2008 closed
 ASN3008,DP03,P1009,REQ2009,2026-11-06 14:15,Released,ST02,Return completed
 ASN3009,CC01,P1001,REQ2001,2026-11-06 09:35,Released,ST01,Awaiting queue dispatch
 ASN3010,DD02,P1010,REQ2010,2026-11-06 14:45,Cancelled,ST05,Assignment cancelled

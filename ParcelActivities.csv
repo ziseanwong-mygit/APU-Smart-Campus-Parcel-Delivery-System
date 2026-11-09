@@ -1,4 +1,4 @@
-ActivityID,ParcelID,RequestID,ResourceID,ActivityType,DateTime,StaffUserID,PreviousParcelStatus,NewParcelStatus,PreviousRequestStatus,NewRequestStatus,PreviousResourceStatus,NewResourceStatus,ReversalOfActivityID,Description,Reversible,Reversed
+﻿ActivityID,ParcelID,RequestID,ResourceID,ActivityType,DateTime,StaffUserID,PreviousParcelStatus,NewParcelStatus,PreviousRequestStatus,NewRequestStatus,PreviousResourceStatus,NewResourceStatus,ReversalOfActivityID,Description,Reversible,Reversed
 ACT4001,P1001,,,Parcel Registration,2026-11-06 09:00:00,ST01,,Received,,,,,,Parcel registered at delivery centre,No,No
 ACT4002,P1001,REQ2001,,Service Request Creation,2026-11-06 09:30:00,ST01,Received,Pending,,Pending,,,,Recipient collection request created,Yes,No
 ACT4003,P1002,REQ2002,SH01,Status Change,2026-11-06 10:05:00,ST04,Pending,Processing,Pending,Processing,Available,Occupied,,Parcel sent for special handling,Yes,No
@@ -19,3 +19,4 @@ ACT4017,P1017,REQ2017,,Service Request Creation,2026-11-06 15:35:00,ST09,Receive
 ACT4018,P1018,REQ2018,,Service Request Creation,2026-11-06 15:50:00,ST03,Received,Pending,,Pending,,,,Return to sender request created for P1018,Yes,No
 ACT4019,P1019,REQ2019,CC03,Resource Assignment,2026-11-06 16:06:00,ST09,Pending,Ready for Collection,Pending,Processing,Available,Occupied,,Counter C03 assigned for P1019,Yes,No
 ACT4020,P1020,,,Parcel Registration,2026-11-06 16:15:00,ST01,,Received,,,,,,New parcel P1020 registered at delivery centre,Yes,No
+ACT4021,P1008,REQ2008,DD01,Request Closure / Resource Release,2026-11-06 13:45,ST03,Missing,Missing,Processing,Cancelled,Occupied,Available,,Parcel reported missing; request closed and DD01 released for other operations,No,No
