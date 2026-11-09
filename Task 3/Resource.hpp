@@ -44,6 +44,8 @@ struct Resource {
     string currentRequestId;                            // "" when there is no service request
     ServiceType currentService = ServiceType::RecipientCollection;
     int transactionsHandled = 0;                        // jobs finished by this resource
+    string lastParcelId;                                // parcel of the most recently finished job
+    string lastRequestId;                               // request of the most recently finished job
 };
 
 // Text shown on screen, e.g. "Collection Counter", "Maintenance".

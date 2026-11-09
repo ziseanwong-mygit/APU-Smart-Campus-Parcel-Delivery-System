@@ -282,6 +282,8 @@ OpResult ResourceManager::releaseResource(const string& resourceId) {
                        " and is not handling any parcel."};
     }
     string finishedParcel = resource->currentParcelId;
+    resource->lastParcelId = resource->currentParcelId;     // remembered so other modules can see
+    resource->lastRequestId = resource->currentRequestId;   // which job was just finished
     resource->transactionsHandled++;
     resource->status = ResourceStatus::Available;
     resource->currentParcelId = "";
