@@ -330,6 +330,65 @@ void saveTask3Resources() {
     refreshTask4Resources();
 }
 
+// The Task 3 menu can release a resource, break one down or move a job without Task 2 knowing. So the
+// transaction count of every resource is noted before the menu opens, and afterwards each Processing request
+// is checked against what Task 3 now says:
+//   Task 3 still holds the job on a resource  -> the request is pointed at that resource (it may have moved)
+//   the job is gone and the old resource finished one more job -> it was RELEASED: the request is completed
+//                                              through Task 2 (so its parcel and activity are updated too)
+//   the job is gone for any other reason      -> the request stays Processing but is shown without a resource
+struct Task3Snapshot {
+    string ids[task3::MAX_RESOURCES];
+    int    done[task3::MAX_RESOURCES];
+    int    count;
+};
+
+void snapshotTask3(Task3Snapshot& snap) {
+    snap.count = 0;
+    const task3::ResourceCircularQueue& queue = g_task3Manager.getQueue();
+    for (int i = 0; i < queue.size() && snap.count < task3::MAX_RESOURCES; ++i) {
+        snap.ids[snap.count]  = queue.at(i)->resourceId;
+        snap.done[snap.count] = queue.at(i)->transactionsHandled;
+        ++snap.count;
+    }
+}
+
+int transactionsBefore(const Task3Snapshot& snap, const string& resourceId) {
+    for (int i = 0; i < snap.count; ++i) {
+        if (snap.ids[i] == resourceId) return snap.done[i];
+    }
+    return -1;
+}
+
+void reconcileTask2WithTask3(const Task3Snapshot& before) {
+    for (task2::RequestNodeType* n = g_task2Manager.getMasterHead(); n != NULL; n = n->link) {
+        task2::ServiceRequestRecord& r = n->info;
+        if (r.requestStatus != "Processing") continue;
+        task3::Resource* holder = g_task3Manager.findByRequest(r.requestID);
+        if (holder == NULL) holder = g_task3Manager.findByParcel(toCanonicalParcelID(r.parcelID));
+        if (holder != NULL) {
+            if (r.assignedResourceID != holder->resourceId) {
+                cout << "  [Task 2] " << r.requestID << " is now handled by " << holder->resourceId << " (was "
+                     << (r.assignedResourceID.empty() ? "none" : r.assignedResourceID) << ").\n";
+                r.assignedResourceID = holder->resourceId;
+            }
+            continue;
+        }
+        const task3::Resource* old = r.assignedResourceID.empty() ? NULL : g_task3Manager.findById(r.assignedResourceID);
+        int was = transactionsBefore(before, r.assignedResourceID);
+        if (old != NULL && was >= 0 && old->transactionsHandled > was) {
+            task2::Task2Result done = g_task2Manager.completeServiceRequest(
+                r.requestID, r.recipientID, "Resource released in Task 3", r.createdByStaffID);
+            cout << "  [Task 2] " << r.requestID << ": " << done.message << "\n";
+        } else if (!r.assignedResourceID.empty()) {
+            cout << "  [Task 2] WARNING: " << r.requestID << " (Processing) lost its resource "
+                 << r.assignedResourceID << " in Task 3 and has none now.\n";
+            r.assignedResourceID = "";
+        }
+    }
+    g_task2Manager.saveToCSV();
+}
+
 // Task 3 owns the resources and Resources.csv: it loads them itself.
 void initTask3ResourcesFromCSV() {
     if (!g_task3Manager.getQueue().isEmpty()) return;
@@ -643,8 +702,13 @@ int main(int argc, char* argv[]) {
                 task2::runTask2Menu(g_task2Manager);
                 break;
             case 3:
-                task3::runTask3Module(g_task3Manager);
-                saveTask3Resources();
+                {
+                    Task3Snapshot before;
+                    snapshotTask3(before);
+                    task3::runTask3Module(g_task3Manager);
+                    reconcileTask2WithTask3(before);
+                    saveTask3Resources();
+                }
                 break;
             case 4:
                 g_task2Manager.saveToCSV();
